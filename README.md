@@ -183,8 +183,11 @@ a Float32Array). The check fails when the string shapes are read one step
 off (19 of 30 cases).
 
 **Cost.** Rendering *Jupiter* at 48 kHz (Apple M5), the page's
-WebAssembly build runs at about 11× real time in Node and 13× in Chromium
-(Export WAV), where the original's JavaScript runs at about 30× and 31×.
+WebAssembly build runs at about 16× real time in Node and 17× in Chromium
+(Export WAV), where the original's JavaScript runs at about 32× and 31×.
+Two changes account for most of the speed so far; neither changes a sample
+of the double build in the renders compared.
+
 `control()` used to be computed in every sample and kept on ticks only: a
 `select` of WebAssembly evaluates both of its branches, so its powers,
 exponentials and arc tangents ran 16 times too often, also inside the
@@ -194,6 +197,14 @@ Chromium). It is a function with all its inputs given
 (`violinControl`): faust-rs computes outside an `ondemand` an expression of
 its inputs that is used more than once, so values merely routed into it were
 still computed in every sample.
+
+The second is about reads and selects (11× to 16× in Node, 13× to 17× in
+Chromium). The delay lines are read at `j & (SIZE - 1)`, as the original
+masks its buffers, instead of an index clamped with `min` and `max`: this is
+most of the gain. The state variables that start at 0 no longer go through a
+`select` on the first sample, and the limiter computes its `tanh` in an
+`ondemand`, only above 0.7. Tried and not kept, for 1 to 3 %: the friction
+in an `ondemand`, the body's divisions turned into products, `-mcd 0`.
 
 ## Validation
 
@@ -234,10 +245,8 @@ build still departs from the double one after a few milliseconds (a slip of
 the bow happens one step earlier or later), the level does not.
 
 `faustprobe --check all` (block sizes 1, 7 and 512, reset, a second
-compilation) gives identical samples. Cost with faustprobe: 12× real time at
-48 kHz, 5× at 192 kHz (Apple M5, one core, measured on a loaded machine,
-where the version before `control()` moved into its `ondemand` gives 8.9×
-and 3.6×).
+compilation) gives identical samples. Cost with faustprobe: 15× real time at
+48 kHz, 5.8× at 192 kHz (a held note, double, Apple M5, one core).
 
 ## Known differences with the original
 
@@ -253,5 +262,5 @@ and 3.6×).
 | Body resonators | direct form | the same filter with small coefficients, for single precision (above) |
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
-| Speed | the JavaScript model, about 30× real time in Node and Chromium | about 11× real time in WebAssembly (Node), 13× in Chromium, 12× with faustprobe |
+| Speed | the JavaScript model, about 32× real time in Node, 31× in Chromium | about 16× real time in WebAssembly (Node), 17× in Chromium, 15× with faustprobe |
 | Compiler | | faust-rs only (`ondemand`) |

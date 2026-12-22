@@ -72,6 +72,10 @@ out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
    `select2(tick, ...)` (WebAssembly evaluates both branches), and do not pass
    expressions into an `ondemand` expecting them to be computed inside it
    (faust-rs computes a shared one in every sample).
+8. **Delay lines are read with a mask** (`W @ (j & (SIZE - 1))`, `SIZE` a
+   power of two), as the original does (`& MASK`), not with `min`/`max`: the
+   clamp cost a quarter of the WebAssembly build's time. In `INIT`, a state
+   variable that starts at 0 is `_`; only the others go through `from(v)`.
 
 ## Git
 

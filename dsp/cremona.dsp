@@ -177,7 +177,9 @@ with {
   o(j) = net : ba.selector(j, 8);
 };
 
-limit(x) = ite(abs(x) < 0.7, x, ma.signum(x) * (0.7 + 0.28 * ma.tanh((abs(x) - 0.7) / 0.28)));
+// tanh only above the threshold: a select would compute it in every sample
+limit(x) = ite(over, ma.signum(x) * (0.7 + 0.28 * th), x)
+with { over = abs(x) >= 0.7; th = (over, (abs(x) - 0.7) / 0.28) : ondemand(ma.tanh); };
 
 //============================ Strings (class BowedString) ===================
 // One run of this block is one step of the four strings (Violin.render, the
@@ -270,12 +272,13 @@ with {
   // on a line read inside the recursion: W holds the value written one step
   // ago, so b[w - j] (written j steps ago) is W @ (j - 1). Written out rather
   // than de.fdelaylti to keep the taps and the order of the products of tap().
+  // The mask is the original's (& MASK), and much cheaper than min and max.
   tapL(W, d) = -f * q * r / 6 * rd(i - 2) + p * q * r / 2 * rd(i - 1) - p * f * r / 2 * rd(i) + p * f * q / 6 * rd(i + 1)
   with {
     i = int(d); f = d - i; p = f + 1; q = f - 1; r = f - 2;
-    rd(j) = W @ min(SIZE - 1, max(0, j));
+    rd(j) = W @ (j & (SIZE - 1));
   };
-  tapLin(W, d) = W @ min(SIZE - 1, max(0, i - 1)) * (1 - f) + W @ min(SIZE - 1, max(0, i)) * f
+  tapLin(W, d) = W @ ((i - 1) & (SIZE - 1)) * (1 - f) + W @ (i & (SIZE - 1)) * f
   with { i = int(d); f = d - i; };
 
   // The four strings, coupled at the bridge: incoming() on each, then advance(vBridge).
@@ -713,28 +716,26 @@ NG = 72;   // violin state
 NSV = 17;  // per string
 NS = NG + 4 * NSV;
 
-INIT = (knob(0), knob(1), knob(2), knob(3), knob(4), knob(5), knob(6), knob(7), knob(8), knob(9),
-        0, 2, -1, 0, 0, 0.04, 0.08,       // gate lead dir strokes soft atk rel
-        0, 0, 0, 0, 1, 1, 0,              // v1 v2 fe amp dyn dynT dynI
-        1, 1, 0, 0,                       // vs vr trem tremT
-        0, 0, 0.11, 0.5, 0,               // hand hv hb hp idleHand
-        0, 0, 1, 0,                       // sway swayS swc sws
-        0, 0, 0,                          // ve vp age
-        0, 0, 0, 0, 0,                    // d1..d5
-        0.3, 0, 0, 0, 0, 1,               // bowPos knock slide thud cr crG
-        0, 1, 48271, 0,                   // level idle seed bodyV
-        0, 1, 0, 0, 0,                    // start even0 nfr lastN lastBeta
-        par(k, 12, 0),                    // the mode bands of the display (t[22 + k])
-        par(i, 4, (OPEN(i), OPEN(i), 1, 1, 0, OPEN(i), 0, 0, 0, 0, 0, 0.11, 0, 0, 0, 0, hz(OPEN(i)))));
+INIT = (par(i, 10, from(knob(i))),
+        _, from(2), from(-1), _, _, from(0.04), from(0.08),        // gate lead dir strokes soft atk rel
+        _, _, _, _, from(1), from(1), _,                           // v1 v2 fe amp dyn dynT dynI
+        from(1), from(1), _, _,                                    // vs vr trem tremT
+        _, _, from(0.11), from(0.5), _,                            // hand hv hb hp idleHand
+        _, _, from(1), _,                                          // sway swayS swc sws
+        _, _, _,                                                   // ve vp age
+        _, _, _, _, _,                                             // d1..d5
+        from(0.3), _, _, _, _, from(1),                            // bowPos knock slide thud cr crG
+        _, from(1), from(48271), _,                                // level idle seed bodyV
+        _, from(1), _, _, _,                                       // start even0 nfr lastN lastBeta
+        si.bus(12),                                                // the mode bands of the display (t[22 + k])
+        par(i, 4, (from(OPEN(i)), from(OPEN(i)), from(1), from(1), _, from(OPEN(i)), _, _, _, _, _, from(0.11), _, _, _, _, from(hz(OPEN(i))))))
+with { from(v) = select2(first, _, v); };   // the other state variables start at 0, as every recursion does
 
 // web = 0: the two outputs. web = 1: then the display values (the end of a
 // block gives the state that Violin.telemetry reads) and, for each sample, the
 // strings for the stroboscope (dsp/cremona_web.dsp lists them).
 NWEB = 35 + 1 + 4 * 4 + 2 * 4 * HIST;
-violinAll = (initState : step) ~ si.bus(NS) : (si.block(NS), si.bus(2 + NWEB))
-with {
-  initState = (si.bus(NS), INIT) : ro.interleave(NS, 2) : par(i, NS, select2(first));
-};
+violinAll = (INIT : step) ~ si.bus(NS) : (si.block(NS), si.bus(2 + NWEB));
 violin = violinAll : (_, _, si.block(NWEB));
 
 step(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9,
