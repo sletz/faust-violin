@@ -109,6 +109,12 @@ int main (int argc, char** argv)
         const int during = ask (*e, "String(polls)").getIntValue() - before; [window orderFront: nil]; loop (1000);
         const auto t2 = ask (*e, "String(tel && tel[TEL.time])").getFloatValue();
         check (during < 60 && t2 > t + 4.5f && t2 < t + 9, "hidden 4 s (" + juce::String (during) + " reads), the page is back with the score, at " + juce::String (t2, 2) + " s");
+        // the Gestures tab: the values of the player reach the page through live.bin, and move the knobs
+        ask (*e, "gestures.show(true); 1"); loop (2500);
+        const auto moved = ask (*e, "knobs.slice(0, 3).map((k, i) => Math.abs(k.style.getPropertyValue('--v') - k.style.getPropertyValue('--set')).toFixed(3)).join(' ') + (params[0] === 50 ? '' : ' setting changed')");
+        check (ask (*e, "String(tel[34] > .2 && tel[34] < .8 && tel[35] > .02)") == "true" && moved != "0.000 0.000 0.000" && ! moved.contains ("setting"), "Gestures: the knobs leave their settings by " + moved);
+        check (picture (*e, dir.getChildFile ("gestures.png")), "picture: " + dir.getChildFile ("gestures.png").getFullPathName());
+        ask (*e, "gestures.show(false); 1");
         ask (*e, "$('#stop').click(); setParam(8, 12); [...$('#artic').children][1].click(); 1"); loop (700);
         check (std::abs (p.getParameters()[8]->getValue() - .4f) < 1e-4f, "a knob of the page moves the parameter");
         check (p.getParameters()[10]->getCurrentValueAsText() == "Tremolo", "so does Tremolo");

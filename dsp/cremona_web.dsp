@@ -11,4 +11,7 @@
 //   42..53      db[4], dn[4], slipped[4]
 //   54..117     the last 8 values written in the bridge-side line of each
 //               string (8 per string, the latest first), then in the nut-side line
+//   118..121    at the end of a block, what the player makes of the knobs: the
+//               pressure (0 to 1), the speed the bow aims at (m/s), the extent
+//               of the vibrato and the vibrato (cents), on the leading string
 process = component("cremona.dsp")[web = 1;];

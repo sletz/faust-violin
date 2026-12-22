@@ -2,7 +2,8 @@
 // the Faust port in place of the JavaScript model in its AudioWorklet. The
 // worklet becomes web/cremona-processor.js, which runs web/dsp/cremona.wasm
 // (dsp/cremona_web.dsp, make web) through web/cremona-engine.js. The rest of
-// the page (3D view, pieces, player, controls, WAV export) is the original's.
+// the page (3D view, pieces, player, controls, WAV export) is the original's,
+// plus one tab beside the live physics, Gestures (scripts/page/gestures.js and .css).
 // The page still evaluates the model's script for its constants (EV, OPEN, hz).
 //   node scripts/gen_web.mjs            write the file
 //   node scripts/gen_web.mjs --check    exit 1 when the file is not up to date
@@ -37,6 +38,12 @@ async function createNode(context, { events, track } = {}) {
   const [[module, json]] = await Promise.all([faust, context.audioWorklet.addModule('cremona-processor.js')]);
   return new AudioWorkletNode(context, 'cremona', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { params, events, track, module, json } });
 }`);
+// The Gestures tab: what the player makes of the knobs, as curves and on the knobs
+const page = f => readFileSync(join(ROOT, 'scripts', 'page', f), 'utf8');
+patch('</style>\n</head>', () => `${page('gestures.css')}</style>\n</head>`);
+patch('// ── Main loop ──\n', () => `${page('gestures.js')}\n// ── Main loop ──\n`);
+patch('tel = data; telAt = performance.now(); follow(data);', 'tel = data; telAt = performance.now(); follow(data); gestures.follow(data);');
+patch('{ drawPanels(t); drawPad(); }', '{ drawPanels(t); drawPad(); gestures.draw(t, dt); }');
 if (process.argv.includes('--check')) {
   let old = ''; try { old = readFileSync(OUT, 'utf8'); } catch {}
   if (old !== html) { console.error('web/index.html is not up to date: node scripts/gen_web.mjs'); process.exit(1); }

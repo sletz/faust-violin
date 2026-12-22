@@ -525,10 +525,11 @@ ctlOut(at) = environment {
   dir = at(10); soft = at(11); atk = at(12); strokes = at(13); v2 = at(14); fe = at(15); dyn = at(16);
   idleHand = at(17); swc = at(18); sws = at(19); ve = at(20); age = at(21); bowPos = at(22); lastN = at(23);
   lastBeta = at(24); crG = at(25); seed = at(26); idle = at(27); noise = at(28);
+  pressure = at(29); speed = at(30); depth = at(31); vib = at(32);   // for the display
   f0(i) = str(i, 0); wt(i) = str(i, 1); pitch(i) = str(i, 2); energy(i) = str(i, 3); cat(i) = str(i, 4);
   acc(i) = str(i, 5); sage(i) = str(i, 6); rest(i) = str(i, 7); gl(i) = str(i, 8);
   db(i) = str(i, 9); dn(i) = str(i, 10); lp(i) = str(i, 11); g(i) = str(i, 12); N(i) = str(i, 13); gain(i) = str(i, 14);
-  str(i, k) = at(29 + 15 * i + k);
+  str(i, k) = at(33 + 15 * i + k);
 };
 violinControl = named(5 + 4 * 2 + NEV, controlOn);
 controlOn(l) = ctlVals
@@ -633,7 +634,8 @@ with {
   pLo(i) = ite(glN(i) < 1, min(e.from(i), e.to(i)) - 0.6, e.to(i) - 0.6);
   pHi(i) = ite(glN(i) < 1, max(e.from(i), e.to(i)) + 0.6, e.to(i) + 0.6);
   isOpen(i) = e.to(i) == OPEN(i);
-  vib(i) = ite(isOpen(i) & ite(tr, tp <= 12, pC(4) * e.vs < 1), 0, ite(e.held(i) > 0, swayL, 0));
+  still(i) = (isOpen(i) & ite(tr, tp <= 12, pC(4) * e.vs < 1)) | (e.held(i) == 0);   // no finger to shake
+  vib(i) = ite(still(i), 0, swayL);
   sf0(i) = hz(pitchN(i) + (vib(i) + ite((e.held(i) > 0) & not(tr), 1.2 * d3C, 0) + 9 * accF(i)) / 100);
   wtC(i) = lag(min(1, H / 0.007), ite((e.want(i) > 0) & (on | (feC > 0.02)), 1, 0));
   sageC(i) = sageF(i) + H;
@@ -654,6 +656,12 @@ with {
   };
   lastNC = stringAt(e.lead, NC);
   lastBetaC = stringAt(e.lead, betaC);
+  // Display: what the player makes of the knobs. The extent of the vibrato, in cents: the synthetic
+  // one, or the measured one as swayL scales it; then the vibrato itself, on the string that leads
+  depthL = (1 - human) * veC * e.vs * (1 + 0.1 * d4C) * pC(4) + human * extent * pC(4) / 20;
+  extent = ite(tr, mix(2) * (1 - own + own * min(1, pC(3))), 0);
+  depthC = ite(stringAt(e.lead, still), 0, depthL);
+  vibC = stringAt(e.lead, vib);
   // Ringing time: open strings ring long, a held finger absorbs more, a finger that leaves absorbs most
   T60(i) = ite(isOpen(i), 1.9, ite(e.held(i) > 0, 0.8, 0.3)) * pow(2, 1.6 - 5 * dm) * pow(440 / sf0(i), 0.4);
   fc(i) = (6200 + 2300 * i) * pow(2, 0.6 - 2 * dm);
@@ -681,6 +689,7 @@ with {
 
   ctlVals = par(i, 10, pC(i)), dirC, softC, atkC, strokesC, v2C, feC, dynC, idleHandC, swcC, swsC, veC, ageC,
             bowPosC, lastNC, lastBetaC, crGC, s6, idleC, 0.5 * pC(6),
+            pr, ampC, depthC, vibC,
             par(i, 4, (sf0(i), wtC(i), pitchN(i), energyC(i), catC(i), accC(i), sageC(i), rest(i), glN(i),
                        tune(i), NC(i), gainC(i)));
 };
@@ -713,7 +722,7 @@ with { from(v) = select2(first, _, v); };   // the other state variables start a
 // web = 0: the two outputs. web = 1: then the display values (the end of a
 // block gives the state that Violin.telemetry reads) and, for each sample, the
 // strings for the stroboscope (dsp/cremona_web.dsp lists them).
-NWEB = 35 + 1 + 4 * 4 + 2 * 4 * HIST;
+NWEB = 35 + 1 + 4 * 4 + 2 * 4 * HIST + 4;
 violinAll = (INIT : step) ~ si.bus(NS) : (si.block(NS), si.bus(2 + NWEB));
 violin = violinAll : (_, _, si.block(NWEB));
 
@@ -736,7 +745,9 @@ stepOn(l)
     e.lead, c.v2, c.lastN, c.lastBeta, c.bowPos, e.gate, e.hand, levelN, strokesN, feN,
     par(i, 4, c.wt(i)), par(i, 4, c.pitch(i)), par(i, 4, c.energy(i)), c.idle, par(kb, 12, band(kb)),
     // and for each sample: did the strings run, f0, db, dn, slipped, the lines
-    run, par(i, 4, c.f0(i)), par(k, 12 + 2 * 4 * HIST, strOut(10 + k))
+    run, par(i, 4, c.f0(i)), par(k, 12 + 2 * 4 * HIST, strOut(10 + k)),
+    // and what the player makes of the knobs, at the end of a block too
+    c.pressure, c.speed, c.depth, c.vib
 with {
   s = stState(nth(l));                           // the state at the start of the sample
   e = evState(evOut);                            // after its events

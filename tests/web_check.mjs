@@ -7,13 +7,16 @@
 //   delay, telemetry included) and as Export WAV renders it (load at once).
 // Audio must stay within -60 dB of the reference's peak (as make parity), each
 // value of the telemetry within 1e-6 of that value's peak, and no event may
-// wait for a free slot of the port.
+// wait for a free slot of the port. The original does not post the last four
+// values of the telemetry (TEL.player: what the player makes of the knobs, for
+// the Gestures of the page): they are read here from the variables of its
+// control(), and compared like the others.
 // --engine PROGRAM runs the same cases with the C++ engine of the JUCE plugin
 // (make juce-check: generated/engine-render, juce/Source/CremonaEngine.h).
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { model, performance as P, CONTROLS } from "./cremona.mjs";
+import { source, performance as P, CONTROLS } from "./cremona.mjs";
 import { CremonaEngine, TEL, EV } from "../web/cremona-engine.js";
 import { NativeEngine } from "./native_engine.mjs";
 
@@ -23,6 +26,15 @@ const compiled = native ? null : {
   module: new WebAssembly.Module(readFileSync(join(ROOT, "web/dsp/cremona.wasm"))),
   json: JSON.parse(readFileSync(join(ROOT, "web/dsp/cremona.json"), "utf8")),
 };
+// The original model, whose telemetry also gives TEL.player
+const watched = [
+  ["if (lead) { N0 = N; bl = beta; }", `if (lead) { N0 = N; bl = beta;
+    const still = isOpen && (tr ? this.tp <= 12 : p[4] * this.vs < 1) || !s.held; let extent = 0;
+    if (tr) { const q = clamp(now * 100, 1, tr.length / TRACK - 4), k = (q | 0) * TRACK + 2, own = Math.min(1, Math.abs(p[3] - 5.6)); extent = (tr[k] + (tr[k + TRACK] - tr[k]) * (q - (q | 0))) * (1 - own + own * Math.min(1, p[3])); }
+    this.player = [pr, this.amp, still ? 0 : (1 - human) * this.ve * this.vs * (1 + .1 * this.d4) * p[4] + human * extent * p[4] / 20, vib]; }`],
+  ["    return t;\n  }\n}", "    t.set(this.player || [0, 0, 0, 0], 34);\n    return t;\n  }\n}"],
+].reduce((s, [a, b]) => { if (s.split(a).length !== 2) throw new Error(`reference/index.html: ${a} expected once`); return s.replace(a, () => b); }, source);
+const model = new Function(`${watched}\nreturn { Violin };`)();
 const DEFAULT = [...CONTROLS.map(c => c[4]), 100], B = 128;
 const at = (s, ...events) => ({ s, fire: events });
 

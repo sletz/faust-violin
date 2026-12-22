@@ -164,6 +164,31 @@ offers the page the interface of the original's `Violin` (`setParams`,
 (`web/faust-wasm-dsp.js`, the loader of faust-ceezy). The page still
 evaluates the model's script, for its constants.
 
+One thing is added to it, a tab beside the live physics: **Gestures**
+(`scripts/page/gestures.js`, `.css`). A piece does not move the knobs: the
+player works around their settings, and the original shows none of it. While
+the tab is open:
+
+- five curves show the last eight seconds of what the player makes of *Bow
+  pressure*, *Bow velocity*, *Bow position*, *Vibrato rate* and *Vibrato
+  depth*, with the setting of the knob as a dashed line;
+- these five knobs move with them. An orange mark on each knob keeps the setting,
+  which does not change; a dragged knob still sets it, and its value shows the
+  setting while the pointer is on it;
+- a light moves in the bow pad with the pressure and the speed.
+
+It works for the pieces, the keyboard, MIDI and the hand bowing. The five other
+knobs are not touched by the player. The values come from the model
+(outputs 118 to 121 of `dsp/cremona_web.dsp`, and the contact point that the
+telemetry already had), not from the score. *Bow velocity* is the knob setting
+that would give the speed the bow aims at. The recorded violinist has a
+measured vibrato without a rate, so the rate is measured on the page, from
+the zero crossings of the vibrato (within 0.1 Hz of the setting, in the median,
+on held notes from 2 to 10 Hz): it needs two of them, and its curve has gaps
+where there is no vibrato or it has just started.
+
+![The Gestures tab](docs/images/gestures.jpg)
+
 The physics and the player run in Faust; the engine is their host, as the
 original's render loop is the host of its events:
 
@@ -194,7 +219,9 @@ live cases (legato, chords and bow changes, tremolo, pizzicato, hand bowing),
 knobs moved, 44.1 and 96 kHz, and every piece both as the page plays it
 (loaded on the live node, telemetry included) and as Export WAV renders it.
 A case passes when the audio stays 60 dB under the reference peak, every
-value of the telemetry within 1e-6 of its own peak, and no event waits.
+value of the telemetry within 1e-6 of its own peak, and no event waits. The four
+values of the Gestures tab are compared too, with the variables of the
+original's `control()`.
 **30 / 30 cases pass**: the audio within −148 dB (the float32 buffers of
 both), the telemetry within 6.4e-7 (the original keeps the mode energies in
 a Float32Array). The check fails when the string shapes are read one step
@@ -333,5 +360,6 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Body resonators | direct form | the same filter with small coefficients, for single precision (above) |
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
+| *Gestures* tab | none | the curves of what the player makes of five knobs, and the knobs that move with them (web page and plugin) |
 | Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe, 21× to 24× in the plugin |
 | Compiler | | faust-rs only (`ondemand`) |

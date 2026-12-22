@@ -34,7 +34,8 @@ make help         # every target and variable
 `generated/` and `web/dsp/` are outputs, never committed.
 `dsp/cremona_tables.lib`, `presets/presets.json` and `web/index.html` are
 generated from the reference and committed; `make check` says when they are
-out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
+out of date. Change the page through `scripts/gen_web.mjs`, not by hand; its
+Gestures tab, which the original does not have, is in `scripts/page/`.
 
 The plugin's editor is this page plus the two scripts of `juce/page/`
 (`scripts/gen_juce.mjs`). `juce/Source/CremonaEngine.h` and

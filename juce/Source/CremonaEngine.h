@@ -29,7 +29,7 @@ namespace cremona
 constexpr int SIZE = 2048, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7, NUM_KNOBS = 11;
 enum Event { NOTE, LIFT, DYN, VIB, END, PLUCK, TREM, HAND, FINGER, LOAD };
 enum Tel { T_F0, T_TIME, T_LEAD, T_V, T_FORCE, T_BETA, T_BOW, T_GATE, T_LEVEL, T_COUNT, T_WEIGHT, T_PITCH = 14,
-           T_ENERGY = 18, T_MODES = 22, T_SHAPE = 40, TEL_SIZE = 40 + 4 * SHAPE };
+           T_ENERGY = 18, T_MODES = 22, T_PLAYER = 34, T_SHAPE = 40, TEL_SIZE = 40 + 4 * SHAPE };
 
 // A piece: its events (time, type, a, b, c, d, e, by increasing time) and, for
 // the recorded player, the frames of its gestures (TRACK values, 100 per second)
@@ -146,6 +146,8 @@ public:
             t[T_ENERGY + i] = float (std::sqrt (v[O_ENERGY + i]));
         }
         for (size_t i = 0; i < 12; ++i) t[T_MODES + i] = float (v[O_BANDS + i]);
+        // not in the original: pressure, speed, vibrato extent, vibrato, as the player plays them (the page's Gestures)
+        for (size_t i = 0; i < 4; ++i) t[T_PLAYER + i] = float (v[O_PLAYER + i]);
         return t;
     }
 
@@ -157,7 +159,7 @@ private:
     // Outputs of dsp/cremona_web.dsp
     enum Out { O_LEAD = 2, O_V2, O_LASTN, O_LASTBETA, O_BOWPOS, O_GATE, O_HAND, O_LEVEL, O_STROKES, O_FE, O_WT = 12, O_PITCH = 16,
                O_ENERGY = 20, O_IDLE = 24, O_BANDS = 25, O_RUN = 37, O_F0 = 38, O_DB = 42, O_DN = 46, O_SLIPPED = 50, O_BRI = 54,
-               O_NUT = 86, NUM_OUTS = 118 };
+               O_NUT = 86, O_PLAYER = 118, NUM_OUTS = 122 };
     static constexpr const char* KNOBS[NUM_KNOBS] = { "Bow/Bow_pressure", "Bow/Bow_velocity", "Bow/Bow_position",
         "Left_hand/Vibrato_rate", "Left_hand/Vibrato_depth", "Instrument/Resonance", "Bow/Bow_noise", "Instrument/Damping",
         "Instrument/Reverb", "Instrument/Volume", "Port/human" };
