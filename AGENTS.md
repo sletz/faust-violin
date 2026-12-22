@@ -1,0 +1,72 @@
+# Agent instructions for faust-violin
+
+This repository ports Cremona (georgi/violin), a physically modelled solo
+violin, to Faust: `dsp/cremona.dsp` is the product. `reference/` is the
+original repository as it was at the commit of `reference/UPSTREAM_COMMIT`;
+its model, the `<script type="text/plain" id="dsp">` element of
+`reference/index.html`, is the reference the port is checked against, sample
+for sample.
+
+This file is the operational summary. `README.md` describes the port, its
+validation and its known differences with the original.
+
+## Commands
+
+```bash
+make check        # compile dsp/ with faust-rs (double and single), the 10 knobs vs the page, tables and presets up to date
+make parity       # dsp/ (faustprobe, double) vs the original model in Node, 62 cases within -60 dB
+make check-robust # faustcheck 0.4 or later (python3 -m pip install faustcheck): extremes, jumps, reinit, long, sr, precision
+make tables       # rewrite dsp/cremona_tables.lib from reference/index.html
+make presets      # rewrite presets/presets.json from reference/index.html
+make cpp          # generated/cremona.cpp with faust-rs
+make help         # every target and variable
+```
+
+`faustcheck.json` lists the case of `make check-robust`. `test-results/` and
+`generated/` are outputs, never committed. `dsp/cremona_tables.lib` and
+`presets/presets.json` are generated from the reference and committed;
+`make check` says when they are out of date.
+
+## Rules for the DSP
+
+1. **The JavaScript model is the reference.** Every per-sample rule follows a
+   method of `BowedString`, `Body`, `Hall` or `Violin` in
+   `reference/index.html`, and the comment of each block names it. The knobs
+   keep the names, ranges, defaults and units of the page's `CONTROLS`
+   (`scripts/check_params.mjs` checks them); the note controls produce the
+   events of the page's keyboard handlers, which `tests/render_ref.mjs`
+   reproduces on the reference side.
+2. **Float rounding is part of the port.** Keep the order of the operations
+   of the original (the products of `tap()`, the sums in their order). Faust
+   turns a division by a constant into a product by its inverse; where an
+   exact quotient matters (a ratio truncated to an integer, as
+   `fs / 48000` in the hall), divide by `opaque(constant)`.
+3. **A change of `dsp/` runs `make check`, `make parity` and
+   `make check-robust`** before it is committed; report the counts in the
+   commit message and update the README when they move. A deliberate
+   departure from the original goes into the README's *Known differences*
+   table, with what the original does and what the port does.
+4. **Tolerances are not loosened to pass.** The −60 dB bound of
+   `make parity` is the test (the port is at −225 dB); a case that fails is a
+   bug of the port, of the test or of a compiler, to be found, not hidden.
+5. **faustcheck baselines** (`tests/*-baseline.json`, none today) accept a
+   deviation only with its reason, written by hand; never add or loosen an
+   entry to silence a failure you caused, and remove an entry a fix makes
+   unnecessary.
+6. **faust-rs only.** The strings run in an `ondemand` with a count clock,
+   which the C++ `faust` compiler does not have. What the strings read from
+   the control state enters their `ondemand` as an input (the same value on
+   every run of a sample); what they keep from one control tick to the next
+   (the increments, the values set by `tune()`) is latched inside it.
+
+## Git
+
+- Commit only when the user asks; one commit per coherent change, with a
+  subject in the style of the history.
+- Name the files you stage, never `git add -A` or `git commit -a`.
+- Never push, never create a remote, and never publish anything unless the
+  user asks.
+- `reference/` changes only when following an upstream update of
+  georgi/violin, recorded in `reference/UPSTREAM_COMMIT`; then run
+  `make tables presets check parity`.
+- georgi/violin has no license: do not add one to this repository.

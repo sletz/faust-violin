@@ -94,8 +94,16 @@ with {
   keep(i) = ba.take(i + 1, tb.modeFreq) < FS * 0.45;
   mode(i) = (step ~ (_, _)) : (_, !)
   with {
-    b = coef(i) : (_, !, !); a1 = coef(i) : (!, _, !); a2 = coef(i) : (!, !, _);
-    step(y1, y2) = b * d + a1 * y1 + a2 * y2, y1;
+    b = coef(i) : (_, !, !);
+    // y = b d + a1 y1 + a2 y2 with a1 = 2 + c1, a2 = -1 + e2: the small c1 and e2
+    // keep the poles where they are in single precision (a1 is close to 2)
+    w = TAU * ba.take(i + 1, tb.modeFreq) / FS;
+    al = sin(w) / 2 / ba.take(i + 1, tb.modeQ);
+    a0 = 1 + al;
+    sw = sin(w / 2);
+    c1 = (-4 * sw * sw - 2 * al) / a0;
+    e2 = 2 * al / a0;
+    step(y1, y2) = b * d + (2 * y1 - y2) + (c1 * y1 + e2 * y2), y1;
   };
   y(i) = mode(i) * keep(i);
   lsum = sum(i, N, ba.take(i + 1, tb.modeGL) * y(i));
