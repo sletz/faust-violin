@@ -66,6 +66,12 @@ out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
    the control state enters their `ondemand` as an input (the same value on
    every run of a sample); what they keep from one control tick to the next
    (the increments, the values set by `tune()`) is latched inside it.
+7. **What runs at a tick is computed at a tick.** `control()` is
+   `violinControl`, a function with all its inputs, in an `ondemand` on
+   `tick`: never compute per-tick values in the step and keep them with
+   `select2(tick, ...)` (WebAssembly evaluates both branches), and do not pass
+   expressions into an `ondemand` expecting them to be computed inside it
+   (faust-rs computes a shared one in every sample).
 
 ## Git
 
