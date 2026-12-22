@@ -1,6 +1,6 @@
-// The violin of dsp/cremona.dsp: the constants of the original model
-// (reference/index.html) that depend on the instrument. dsp/cello.lib gives the
-// same names for the cello.
+// The violin of dsp/violin.dsp: the constants of the original model
+// (reference/index.html) that depend on the instrument. dsp/viola.lib and
+// dsp/cello.lib give the same names for the others.
 OPENS = (55, 62, 69, 76);      // G3 D4 A4 E5
 LOW = 55; HIGH = 100; KEY = 69; // the keyboard, and the key it starts on
 SIZE = 2048;                   // delay buffers of a string: a power of two, more than a period of the lowest note
@@ -12,4 +12,4 @@ CORNERF = 2000;                // Violin constructor: crK, where the corner roun
 DRYF = 2600;                   // Body: low-pass of the path past the modes
 HPF = 330;                     // Body: high-pass, below the air mode the radiation falls
 BANDF = 600;                   // Violin.telemetry: where the bands of the dense modes start
-tables = library("cremona_tables.lib");   // the modes and the evenness of the body
+tables = library("violin_tables.lib");   // the modes and the evenness of the body

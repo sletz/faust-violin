@@ -1,5 +1,5 @@
 // make web-check: the engine of the web page (web/cremona-engine.js running
-// web/dsp/cremona.wasm, the WebAssembly build of dsp/cremona_web.dsp) against
+// web/dsp/violin.wasm, the WebAssembly build of dsp/violin_web.dsp) against
 // the model of the original page (reference/index.html), driven the same way:
 // - live cases, as the page's worklet drives the model: events sent between
 //   blocks of 128 frames, telemetry read every round(sr / 60) frames;
@@ -11,9 +11,9 @@
 // values of the telemetry (TEL.player: what the player makes of the knobs, for
 // the Gestures of the page): they are read here from the variables of its
 // control(), and compared like the others.
-// --instrument cello runs them on the cello: dsp/cello_web.dsp against the model as
-// scripts/cello_model.mjs changes it, the live cases a twelfth lower, the pieces of
-// the cello. Without it, both, the cases shared between four processes (--jobs N;
+// --instrument cello (or viola) runs them on the cello: dsp/cello_web.dsp against the model
+// as scripts/family.mjs changes it, the live cases a twelfth lower, the pieces of
+// the cello. Without it, all of them, the cases shared between four processes (--jobs N;
 // --part K/N is the share of one of them).
 // --engine PROGRAM runs the same cases with the C++ engine of the JUCE plugin
 // (make juce-check: generated/engine-render, juce/Source/CremonaEngine.h).
@@ -47,11 +47,10 @@ if (!process.argv.includes("--part")) {
   if (option("--json", null)) { mkdirSync(dirname(option("--json")), { recursive: true }); writeFileSync(option("--json"), JSON.stringify(all, null, 1)); }
   process.exit(failed ? 1 : 0);
 }
-const native = option("--engine", null), instrument = option("--instrument", "violin"), wasm = instrument === "cello" ? "cello" : "cremona";
-const { source, performance: P } = INSTRUMENTS[instrument], SHIFT = instrument === "cello" ? -19 : 0;
+const native = option("--engine", null), instrument = option("--instrument", "violin"), { source, performance: P, shift: SHIFT } = INSTRUMENTS[instrument];
 const compiled = native ? null : {
-  module: new WebAssembly.Module(readFileSync(join(ROOT, `web/dsp/${wasm}.wasm`))),
-  json: JSON.parse(readFileSync(join(ROOT, `web/dsp/${wasm}.json`), "utf8")),
+  module: new WebAssembly.Module(readFileSync(join(ROOT, `web/dsp/${instrument}.wasm`))),
+  json: JSON.parse(readFileSync(join(ROOT, `web/dsp/${instrument}.json`), "utf8")),
 };
 // The original model, whose telemetry also gives TEL.player
 const watched = [
@@ -151,7 +150,7 @@ for (const c of mine) {
   const tel = r.telemetry === null ? "" : `  telemetry ${r.telemetry.toExponential(1)}${r.telemetryField ? " (" + r.telemetryField + ")" : ""}`;
   console.log(`${r.ok ? "ok  " : "FAIL"} ${instrument.padEnd(6)} ${r.name.padEnd(34)} ${String(r.sr).padStart(6)} Hz ${r.seconds.toFixed(1).padStart(5)} s  peak ${r.peak.toFixed(3)}  max diff ${r.diffDb.toFixed(1)} dB${tel}${r.overflow ? "  deferred " + r.overflow : ""}`);
 }
-console.log(`${mine.length - bad} / ${mine.length} cases agree with ${instrument === "cello" ? "the model of the cello" : "the original page's model"}${parts > 1 ? `, part ${part} of ${parts}` : ""}`);
+console.log(`${mine.length - bad} / ${mine.length} cases agree with ${instrument === "violin" ? "the original page's model" : `the model of the ${instrument}`}${parts > 1 ? `, part ${part} of ${parts}` : ""}`);
 const out = option("--json", null);
 if (out) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, JSON.stringify(results, null, 1)); }
 process.exit(bad ? 1 : 0);

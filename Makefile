@@ -6,15 +6,14 @@ PYTHON ?= python3
 NODE ?= node
 PORT ?= 8090
 
-# dsp/<name>.dsp, dsp/<name>_web.dsp and dsp/<name>_tables.lib; cremona is the violin
-INSTRUMENTS = cremona cello
-MODEL = dsp/cremona.dsp dsp/violin.lib dsp/cremona_tables.lib
+# dsp/<name>.dsp, dsp/<name>_web.dsp, dsp/<name>.lib and dsp/<name>_tables.lib (scripts/family.mjs)
+INSTRUMENTS = violin viola cello
 
 .PHONY: help check parity tables presets web web-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
 	@printf '%s\n' \
-	  'Cremona — Faust port of georgi/violin, a physically modelled solo violin' \
+	  'Cremona — Faust port of georgi/violin, a physically modelled solo violin, and its family' \
 	  '' \
 	  '  make check        Compile dsp/ with faust-rs, compare the knobs with the page, tables, presets and web page up to date' \
 	  '  make parity       Faust (faustprobe, double) vs the original model run in Node, 66 cases per instrument within -60 dB' \
@@ -54,8 +53,7 @@ check:
 
 parity:
 	mkdir -p test-results
-	FAUSTPROBE="$(FAUSTPROBE)" NODE="$(NODE)" $(PYTHON) tests/parity.py --instrument violin --json test-results/parity.json
-	FAUSTPROBE="$(FAUSTPROBE)" NODE="$(NODE)" $(PYTHON) tests/parity.py --instrument cello --json test-results/parity-cello.json
+	for i in $(INSTRUMENTS); do FAUSTPROBE="$(FAUSTPROBE)" NODE="$(NODE)" $(PYTHON) tests/parity.py --instrument $$i --json test-results/parity-$$i.json || exit 1; done
 
 tables:
 	"$(NODE)" scripts/gen_tables.mjs
@@ -67,11 +65,9 @@ presets:
 web: $(INSTRUMENTS:%=web/dsp/%.wasm)
 	"$(NODE)" scripts/gen_web.mjs
 
-web/dsp/%.wasm: dsp/%_web.dsp $(MODEL)
+web/dsp/%.wasm: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowed.dsp
 	mkdir -p web/dsp
 	"$(FAUSTRS)" -lang wasm -double --timeout 0 $< -o $@
-
-web/dsp/cello.wasm generated/juce/CelloDsp.h: dsp/cello.lib dsp/cello_tables.lib
 
 web-check: web
 	mkdir -p test-results
@@ -85,15 +81,13 @@ FAUST_INC_DIR ?= $(shell "$(FAUST)" --includedir 2>/dev/null || echo /usr/local/
 JUCE_BUILD = juce/build
 JUCE_CONFIGURE = cmake -S juce -B $(JUCE_BUILD) -DCMAKE_BUILD_TYPE=Release $(if $(JUCE_DIR),-DJUCE_DIR="$(JUCE_DIR)")
 
-JUCE_DSP = generated/juce/CremonaDsp.h generated/juce/CelloDsp.h
+JUCE_DSP = $(INSTRUMENTS:%=generated/juce/%_dsp.h)
 
 juce-export: $(JUCE_DSP) generated/juce/index.html
 
-generated/juce/CremonaDsp.h: dsp/cremona_web.dsp
-generated/juce/CelloDsp.h: dsp/cello_web.dsp
-$(JUCE_DSP): $(MODEL) juce/arch/faust-class.cpp
+generated/juce/%_dsp.h: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowed.dsp juce/arch/faust-class.cpp
 	mkdir -p generated/juce
-	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn $(basename $(@F)) $(filter %_web.dsp,$^) -o $@
+	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn $*_dsp $< -o $@
 
 generated/juce/index.html: web/index.html scripts/gen_juce.mjs juce/page/native-audio.js juce/page/native-sync.js
 	mkdir -p generated/juce

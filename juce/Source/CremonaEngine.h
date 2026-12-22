@@ -1,4 +1,4 @@
-// The engine of the plugin: the Faust port (dsp/cremona_web.dsp, or
+// The engine of the plugin: the Faust port (dsp/violin_web.dsp, or
 // dsp/cello_web.dsp for the cello, compiled to C++ in double precision by
 // faust-rs, make juce-export) behind the interface
 // of the original's Violin class: setParams, load, stop, fire, render,
@@ -22,14 +22,20 @@
 #include <unordered_map>
 #include <vector>
 
-#include "CelloDsp.h"
-#include "CremonaDsp.h"
+#include "cello_dsp.h"
+#include "viola_dsp.h"
+#include "violin_dsp.h"
 
 namespace cremona
 {
 // Constants of the original model. SIZE, here only the lines rebuilt for the display, is the cello's: the violin needs half of it
 constexpr int SIZE = 4096, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7, NUM_KNOBS = 11;
-enum Instrument { VIOLIN, CELLO, NUM_INSTRUMENTS };
+// The instruments (scripts/family.mjs, in its order, the one of the tabs): the lowest of their KEYS keys, the one of --time
+enum Instrument { VIOLIN, VIOLA, CELLO, NUM_INSTRUMENTS };
+struct Info { const char* name; int low, key; std::unique_ptr<::dsp> (*make)(); };
+template <class T> std::unique_ptr<::dsp> make() { return std::make_unique<T>(); }
+const Info INSTRUMENT[NUM_INSTRUMENTS] = { { "Violin", 55, 69, make<violin_dsp> }, { "Viola", 48, 62, make<viola_dsp> }, { "Cello", 36, 50, make<cello_dsp> } };
+constexpr int KEYS = 46;
 enum Event { NOTE, LIFT, DYN, VIB, END, PLUCK, TREM, HAND, FINGER, LOAD };
 enum Tel { T_F0, T_TIME, T_LEAD, T_V, T_FORCE, T_BETA, T_BOW, T_GATE, T_LEVEL, T_COUNT, T_WEIGHT, T_PITCH = 14,
            T_ENERGY = 18, T_MODES = 22, T_PLAYER = 34, T_SHAPE = 40, TEL_SIZE = 40 + 4 * SHAPE };
@@ -55,7 +61,7 @@ public:
 
     Engine (double sampleRate, Instrument instrument) : fs (sampleRate), os (std::max (1, int (std::floor (180000 / fs + 0.5))))
     {
-        if (instrument == CELLO) model = std::make_unique<CelloDsp>(); else model = std::make_unique<CremonaDsp>();
+        model = INSTRUMENT[instrument].make();
         model->init (int (fs));
         Zones z; model->buildUserInterface (&z);
         for (int i = 0; i < NUM_KNOBS; ++i) knobs[size_t (i)] = z.get (KNOBS[i]);
@@ -162,8 +168,8 @@ public:
     int overflow = 0;    // samples whose events did not all fit in the slots
 
 private:
-    static constexpr int K = 8, HIST = 8;   // event slots and string steps per sample of dsp/cremona.dsp
-    // Outputs of dsp/cremona_web.dsp
+    static constexpr int K = 8, HIST = 8;   // event slots and string steps per sample of dsp/bowed.dsp
+    // Outputs of dsp/violin_web.dsp
     enum Out { O_LEAD = 2, O_V2, O_LASTN, O_LASTBETA, O_BOWPOS, O_GATE, O_HAND, O_LEVEL, O_STROKES, O_FE, O_WT = 12, O_PITCH = 16,
                O_ENERGY = 20, O_IDLE = 24, O_BANDS = 25, O_RUN = 37, O_F0 = 38, O_DB = 42, O_DN = 46, O_SLIPPED = 50, O_BRI = 54,
                O_NUT = 86, O_PLAYER = 118, NUM_OUTS = 122 };

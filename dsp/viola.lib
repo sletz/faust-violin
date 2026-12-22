@@ -1,0 +1,15 @@
+// The viola of dsp/viola.dsp: the constants of dsp/violin.lib, for a viola.
+// scripts/family.mjs reads them too, for the JavaScript model of the parity
+// tests, and has its body: after a change, run make tables.
+OPENS = (48, 55, 62, 69);      // C3 G3 D4 A4
+LOW = 48; HIGH = 93; KEY = 62;
+SIZE = 2048;                   // a period of C3 is 1470 steps
+BRIDGEF = 12000;
+RING = (2.0, 0.9, 0.32);
+RINGF = 293.7;
+LOSSF = 5000; LOSSD = 1900;
+CORNERF = 1650;
+DRYF = 2200;
+HPF = 270;
+BANDF = 490;
+tables = library("viola_tables.lib");

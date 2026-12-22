@@ -1,11 +1,11 @@
 // The physical model of the original page, loaded as it is: the text of the
 // <script type="text/plain" id="dsp"> element of reference/index.html, which the
-// page itself runs in its AudioWorklet and its OfflineAudioContext. The cello is that
-// model with the changes of scripts/cello_model.mjs (INSTRUMENTS.cello).
+// page itself runs in its AudioWorklet and its OfflineAudioContext. INSTRUMENTS has
+// that model for each instrument of scripts/family.mjs.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { CELLO, celloModel, familyPerformance } from '../scripts/cello_model.mjs';
+import { FAMILY, familyModel, familyPerformance } from '../scripts/family.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(ROOT, 'reference', 'index.html'), 'utf8');
@@ -29,10 +29,10 @@ export const performance = new Function(`${source}
 ${perf}
 return { perform, PIECES, player, TAKE };`)();
 
-// What the tests need of each instrument: the text of its model, the model, the page's pieces, the key it starts on
-const celloSource = celloModel(source), celloPieces = readFileSync(join(ROOT, 'scripts', 'page', 'cello_pieces.js'), 'utf8');
-export const INSTRUMENTS = {
-  violin: { source, model, performance, key: 69 },
-  cello: { source: celloSource, model: evaluate(celloSource), key: CELLO.key,
-    performance: new Function(`${celloSource}\n${familyPerformance(perf, celloPieces)}\nreturn { perform, PIECES: CELLO_PIECES, player, TAKE };`)() },
-};
+// What the tests need of each instrument: the text of its model, the model, the page's pieces,
+// the key it starts on, and how far its open strings are from the violin's
+export const INSTRUMENTS = Object.fromEntries(Object.entries(FAMILY).map(([id, { KEY, LOW }], index) => {
+  const text = familyModel(source, id);
+  return [id, { index, source: text, key: KEY, shift: LOW - 55, model: id === 'violin' ? model : evaluate(text),
+    performance: id === 'violin' ? performance : new Function(`${text}\n${familyPerformance(perf)}\nreturn { perform, PIECES: FAMILY_PIECES.${id}, player, TAKE };`)() }];
+}));

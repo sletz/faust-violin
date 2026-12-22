@@ -14,16 +14,16 @@ int main (int argc, char** argv)
 {
     if (argc == 2 && ! std::strcmp (argv[1], "--time"))
     {
-        for (auto instrument : { VIOLIN, CELLO })
+        for (int instrument = 0; instrument < NUM_INSTRUMENTS; ++instrument)
         {
-            auto e = std::make_unique<Engine> (48000.0, instrument);
+            auto e = std::make_unique<Engine> (48000.0, Instrument (instrument));
             const double p[] = { 50, 55, 11, 5.6, 20, 85, 25, 30, 0, 75, 100 };
-            e->setParams (p); e->fire (DYN, 1, .02); e->fire (NOTE, instrument == CELLO ? 50 : 69, 0, .04);
+            e->setParams (p); e->fire (DYN, 1, .02); e->fire (NOTE, INSTRUMENT[instrument].key, 0, .04);
             float l[128], r[128], peak = 0; const int blocks = 48000 * 10 / 128;
             const auto t = std::chrono::steady_clock::now();
             for (int b = 0; b < blocks; ++b) { e->render (l, r, 128, b % 6 == 0); if (b % 6 == 0) e->telemetry (1 / 60.0); peak = std::max (peak, std::abs (l[7])); }
             const double s = std::chrono::duration<double> (std::chrono::steady_clock::now() - t).count();
-            std::printf ("%s: %.1f x real time (10 s of a held note at 48 kHz in %.0f ms, peak %.3f)\n", instrument == CELLO ? "cello" : "violin", 10 / s, 1000 * s, double (peak));
+            std::printf ("%s: %.1f x real time (10 s of a held note at 48 kHz in %.0f ms, peak %.3f)\n", INSTRUMENT[instrument].name, 10 / s, 1000 * s, double (peak));
         }
         return 0;
     }

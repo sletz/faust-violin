@@ -1,5 +1,5 @@
 declare name "Cremona";
-declare description "Faust port of Cremona (georgi/violin), a physically modelled solo violin: four bowed waveguide strings with stick-slip friction, a modal body and a hall";
+declare description "The model of Cremona (georgi/violin) in Faust, for the violin and the instruments made from it: four bowed waveguide strings with stick-slip friction, a modal body and a hall";
 declare author "Faust port of georgi/violin (reference/index.html)";
 declare version "0.1";
 declare options "[midi:on]";
@@ -9,7 +9,7 @@ declare options "[midi:on]";
 // Every block below names the method it follows. "fire" are the events the
 // page sends to the model; the port derives them from the note controls as the
 // page's keyboard handlers do (noteOn, noteOff, the space bar), and the web build
-// (dsp/cremona_web.dsp) also takes them from its page (Host port, below).
+// (dsp/violin_web.dsp) also takes them from its page (Host port, below).
 //
 // Rates. The control logic runs every CTL = 16 samples (Violin.control), the
 // strings OS times per sample (Violin.os = round(180000 / fs)): here an
@@ -19,8 +19,8 @@ declare options "[midi:on]";
 // the body and the hall then). Needs faust-rs.
 
 import("stdfaust.lib");
-// The instrument: what tells the cello (dsp/cello.lib) from the violin (dsp/violin.lib).
-// dsp/cello.dsp is this program with ins = library("cello.lib").
+// The instrument: what tells the violin of the original (dsp/violin.lib) from the others
+// (dsp/viola.lib, dsp/cello.lib). dsp/cello.dsp is this program with ins = library("cello.lib").
 ins = library("violin.lib");
 tb = ins.tables;
 
@@ -96,7 +96,7 @@ articUI = nentry("h:Cremona/v:[0]Note/[3]Articulation[style:radio{'Bowed':0;'Tre
 rebowUI = button("h:Cremona/v:[0]Note/[4]bow change");
 
 //============================ Body (class Body) ==============================
-// Body constructor: the resonators of the modes (dsp/cremona_tables.lib, made
+// Body constructor: the resonators of the modes (dsp/violin_tables.lib, made
 // by the original's own code), one output per microphone, the low-mode bridge
 // mobility v (Body.run: the sum of the first four), the dry path and the
 // high-pass below the air mode. Then, when tel is set (web build), the energy
@@ -346,7 +346,7 @@ with {
 
 //============================ Host port (web build) =========================
 // The page drives the model through Violin.fire, Violin.load and the gestures
-// of a recorded player (the track). The web build (dsp/cremona_web.dsp sets
+// of a recorded player (the track). The web build (dsp/violin_web.dsp sets
 // web = 1) has the controls through which its host passes them; this build
 // has none of them and is played with the note controls above.
 //   ev<k> n, type, a..e, neg   K event slots, applied in the order of k in the
@@ -725,7 +725,7 @@ with { from(v) = select2(first, _, v); };   // the other state variables start a
 
 // web = 0: the two outputs. web = 1: then the display values (the end of a
 // block gives the state that Violin.telemetry reads) and, for each sample, the
-// strings for the stroboscope (dsp/cremona_web.dsp lists them).
+// strings for the stroboscope (dsp/violin_web.dsp lists them).
 NWEB = 35 + 1 + 4 * 4 + 2 * 4 * HIST + 4;
 violinAll = (INIT : step) ~ si.bus(NS) : (si.block(NS), si.bus(2 + NWEB));
 violin = violinAll : (_, _, si.block(NWEB));

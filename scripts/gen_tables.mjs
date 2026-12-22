@@ -1,13 +1,13 @@
-// Writes dsp/cremona_tables.lib: the modes of the violin body and the evenness
+// Writes dsp/violin_tables.lib: the modes of the violin body and the evenness
 // tables of the original (reference/index.html, class Body), computed by its own code;
-// and dsp/cello_tables.lib, the same for the cello (scripts/cello_model.mjs).
+// and dsp/<name>_tables.lib, the same for the other instruments (scripts/family.mjs).
 //   node scripts/gen_tables.mjs            write the files
 //   node scripts/gen_tables.mjs --check    exit 1 when a file is not up to date
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { source } from '../tests/cremona.mjs';
-import { celloModel } from './cello_model.mjs';
+import { FAMILY, familyModel } from './family.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // The constructor keeps its list of modes [f, q, g, left, right] in a local
@@ -23,7 +23,7 @@ const list = xs => '(' + xs.map(num).join(', ') + ')';
 function tables(model, name, from, low) {
   const { Body } = new Function(`${model.replace(anchor, 'this.modes = modes; ' + anchor)}
 return { Body };`)();
-  // The list of modes stops at min(12500, 0.45 fs), 7500 for the cello: the same list for every rate above
+  // The list of modes stops at min(12500, 0.45 fs), or lower for the others: the same list for every rate above
   // 27.8 kHz, the port silences the modes above 0.45 fs below that.
   const body = new Body(192000), modes = body.modes;
   for (const fs of RATES) {
@@ -49,11 +49,10 @@ evenTable = waveform{${even.flat().map(num).join(', ')}};
 }
 
 let stale = 0;
-for (const [file, ...args] of [
-  ['dsp/cremona_tables.lib', source, 'violin', 'reference/index.html', 'G3 (MIDI 55)'],
-  ['dsp/cello_tables.lib', celloModel(source), 'cello', 'reference/index.html changed by scripts/cello_model.mjs', 'C2 (MIDI 36)'],
-]) {
-  const { text, n } = tables(...args), out = join(ROOT, file);
+const NAMES = 'C C# D D# E F F# G G# A A# B'.split(' '), noteName = m => `${NAMES[m % 12]}${Math.floor(m / 12) - 1} (MIDI ${m})`;
+for (const [id, { LOW, body }] of Object.entries(FAMILY)) {
+  const file = `dsp/${id}_tables.lib`, out = join(ROOT, file);
+  const { text, n } = tables(familyModel(source, id), id, `reference/index.html${body ? ' changed by scripts/family.mjs' : ''}`, noteName(LOW));
   if (process.argv.includes('--check')) {
     let old = ''; try { old = readFileSync(out, 'utf8'); } catch {}
     if (old !== text) { console.error(`${file} is not up to date: node scripts/gen_tables.mjs`); stale = 1; } else console.log(`${file} up to date`);

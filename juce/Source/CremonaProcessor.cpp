@@ -18,10 +18,6 @@ constexpr Knob KNOB[10] = {
     { "bow_noise", "Bow noise", "%", 0, 100, 25 },            { "damping", "Damping", "%", 0, 100, 30 },
     { "reverb", "Reverb", "%", 0, 30, 0 },                    { "volume", "Volume", "%", 0, 100, 75 } };
 enum { FIRE, LOAD_SCORE, STOP };
-// The instruments, in the order of the page's tabs: the lowest key, and the 46 semitones above it
-struct Range { const char* name; int low; };
-constexpr Range INSTRUMENT[NUM_INSTRUMENTS] = { { "Violin", 55 }, { "Cello", 36 } };
-constexpr int KEYS = 46;
 void set (juce::RangedAudioParameter& p, float v)
 {
     const auto n = p.convertTo0to1 (v);

@@ -1,11 +1,11 @@
 # Agent instructions for faust-violin
 
 This repository ports Cremona (georgi/violin), a physically modelled solo
-violin, to Faust: `dsp/cremona.dsp` is the product, and `web/` the original's
-page with the port in its AudioWorklet (`dsp/cremona_web.dsp`, the same
-program with `web = 1`, compiled to WebAssembly). `dsp/cello.dsp` is the same
-program with the constants of a cello, in a second tab of the page and of the
-plugin. `reference/` is the
+violin, to Faust: `dsp/bowed.dsp` is the model, `dsp/violin.dsp` the product, and `web/` the original's
+page with the port in its AudioWorklet (`dsp/violin_web.dsp`, the same
+program with `web = 1`, compiled to WebAssembly). `dsp/viola.dsp` and
+`dsp/cello.dsp` are the same model with other constants, in tabs of the page and
+of the plugin. `reference/` is the
 original repository as it was at the commit of `reference/UPSTREAM_COMMIT`;
 its model, the `<script type="text/plain" id="dsp">` element of
 `reference/index.html`, is the reference the port is checked against, sample
@@ -106,17 +106,21 @@ with `-ffp-contract=off`. The notes of the host in
 10. **Fields have names.** A block is `named(n, f)`, its list is read through
    a record (`evState`, `ctlOut`, `stState`). The order of the outputs of
    `fire`, `violinControl` and `step`, of `INIT` and of the record must agree;
-   `dsp/cremona_web.dsp` lists the outputs that the page's engine reads.
+   `dsp/violin_web.dsp` lists the outputs that the page's engine reads.
 
-11. **One program, several instruments.** `dsp/cremona.dsp` has no constant of
-   the violin: what depends on the instrument is read in `ins`, which is
-   `violin.lib` unless another program replaces it
-   (`component("cremona.dsp")[ins = library("cello.lib");]`). An instrument other than
-   the violin has no original: its reference is the original's text changed by
-   `scripts/cello_model.mjs`. Change that file and the `.lib` together, then
-   run `make tables` and the checks. Compare the C++ of `make cpp`
-   before and after: the violin must not move. The README says that the
-   constants of the cello are estimates; do not present them as measurements.
+11. **One model, several instruments.** `dsp/bowed.dsp` has no constant of
+   the violin: what depends on the instrument is read in `ins`, given by
+   `component("bowed.dsp")[ins = library("cello.lib");]`. An instrument other than the
+   violin has no original: its reference is the original's text with the
+   constants of `dsp/<instrument>.lib` and the body of `scripts/family.mjs`.
+   After a change of either, run `make tables` and the checks. Compare the C++
+   of `make cpp` before and after: the violin must not move. The README says
+   that the constants of the others are estimates; do not present them as
+   measurements. A new instrument goes into `scripts/family.mjs`, the
+   `INSTRUMENTS` of the `Makefile`, `tests/parity.py` (`DSP`),
+   `faustcheck.json`, `scripts/page/pieces.js`, `INSTRUMENT` in
+   `juce/Source/CremonaEngine.h`, `juce/CMakeLists.txt` and
+   `juce/tools/Snapshot.mm` (`low`), in the same order everywhere.
 
 ## Git
 

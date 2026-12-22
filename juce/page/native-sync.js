@@ -6,7 +6,7 @@ createNode = async () => new NativeNode();
 
 $('#wav').onclick = async () => {
   const b = $('#wav'), p = selected, { events, seconds: s, track } = perform(p); b.disabled = true; b.textContent = 'Rendering';
-  Native.emit('exportWav', { name: `${instrument.file}-${p.id}.wav`, instrument: Object.values(INSTRUMENTS).indexOf(instrument), seconds: s, params, events: Array.from(events), track: track ? Array.from(track) : [] });
+  Native.emit('exportWav', { name: `cremona-${instrument.id}-${p.id}.wav`, instrument: Object.values(INSTRUMENTS).indexOf(instrument), seconds: s, params, events: Array.from(events), track: track ? Array.from(track) : [] });
 };
 Native.on('wavDone', () => { $('#wav').disabled = false; $('#wav').textContent = 'Export WAV'; });
 $('#rec').style.display = 'none';   // MediaRecorder needs an audio stream of the browser: there is none here

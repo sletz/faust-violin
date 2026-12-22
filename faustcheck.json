@@ -3,7 +3,8 @@
  "includes": ["dsp"],
  "faustprobe": "rust",
  "cases": [
-  {"dsp": "dsp/cremona.dsp", "name": "violin"},
+  {"dsp": "dsp/violin.dsp", "name": "violin"},
+  {"dsp": "dsp/viola.dsp", "name": "viola"},
   {"dsp": "dsp/cello.dsp", "name": "cello"}
  ],
  "baselines": {

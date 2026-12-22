@@ -1,4 +1,4 @@
-// The engine of the web page: the Faust port (dsp/cremona_web.dsp, or
+// The engine of the web page: the Faust port (dsp/violin_web.dsp, or
 // dsp/cello_web.dsp for the cello, compiled to WebAssembly in double precision by
 // faust-rs) behind the interface of the
 // original's Violin class (reference/index.html, <script id="dsp">), so that the
@@ -21,17 +21,17 @@ import { FaustWasmDsp } from "./faust-wasm-dsp.js";
 export const TAU = 2 * Math.PI, CTL = 16, SIZE = 4096, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7;
 export const TEL = { f0: 0, time: 1, lead: 2, v: 3, force: 4, beta: 5, bow: 6, gate: 7, level: 8, count: 9, weight: 10, pitch: 14, energy: 18, modes: 22, player: 34, shape: 40, size: 40 + 4 * SHAPE };
 export const EV = { NOTE: 0, LIFT: 1, DYN: 2, VIB: 3, END: 4, PLUCK: 5, TREM: 6, HAND: 7, FINGER: 8, LOAD: 9 };
-const K = 8, HIST = 8;   // event slots and string steps per sample of dsp/cremona.dsp
+const K = 8, HIST = 8;   // event slots and string steps per sample of dsp/bowed.dsp
 const KNOBS = ["Bow/Bow_pressure", "Bow/Bow_velocity", "Bow/Bow_position", "Left_hand/Vibrato_rate", "Left_hand/Vibrato_depth",
   "Instrument/Resonance", "Bow/Bow_noise", "Instrument/Damping", "Instrument/Reverb", "Instrument/Volume", "Port/human"];
-// Outputs of dsp/cremona_web.dsp
+// Outputs of dsp/violin_web.dsp
 const O = { lead: 2, v2: 3, lastN: 4, lastBeta: 5, bowPos: 6, gate: 7, hand: 8, level: 9, strokes: 10, fe: 11,
   wt: 12, pitch: 16, energy: 20, idle: 24, bands: 25, run: 37, f0: 38, db: 42, dn: 46, slipped: 50, bri: 54, nut: 86, player: 118 };
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 export class CremonaEngine {
   /**
-   * @param {{module: WebAssembly.Module, json: Object}} compiled dsp/cremona_web.dsp or dsp/cello_web.dsp
+   * @param {{module: WebAssembly.Module, json: Object}} compiled dsp/<instrument>_web.dsp
    * @param {number} fs sample rate
    * @param {number} blockSize largest number of frames of a render call
    */

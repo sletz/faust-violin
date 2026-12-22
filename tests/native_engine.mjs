@@ -5,6 +5,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, openSync, readSync, writeSync, closeSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { INSTRUMENTS } from "./cremona.mjs";
 const TEL_SIZE = 40 + 4 * 48;
 
 export class NativeEngine {
@@ -13,7 +14,7 @@ export class NativeEngine {
     execFileSync("mkfifo", [a, b]);
     spawn(program, [a, b], { stdio: "inherit" }).unref();
     this.in = openSync(a, "w"); this.out = openSync(b, "r"); rmSync(dir, { recursive: true });
-    this.send(0, fs, instrument === "cello" ? 1 : 0);
+    this.send(0, fs, INSTRUMENTS[instrument].index);
   }
   send(...v) { const b = Buffer.from(Float64Array.from(v).buffer); for (let i = 0; i < b.length;) i += writeSync(this.in, b, i); }
   read(n) {

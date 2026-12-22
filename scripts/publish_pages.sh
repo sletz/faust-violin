@@ -8,7 +8,7 @@ set -eu
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-test -f web/dsp/cremona.wasm && test -f web/dsp/cremona.json || { echo "run make web first" >&2; exit 1; }
+test -f web/dsp/violin.wasm && test -f web/dsp/violin.json || { echo "run make web first" >&2; exit 1; }
 source_commit=$(git rev-parse --short HEAD)
 work=$(mktemp -d)
 trap 'git worktree remove --force "$work" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT

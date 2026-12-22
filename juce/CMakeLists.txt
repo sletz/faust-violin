@@ -1,6 +1,6 @@
 # Faust Cremona as an AU / VST3 / standalone instrument.
 # make juce-export writes to generated/juce the C++ of the model (faust-rs,
-# CremonaDsp.h) and the page (index.html: web/index.html with juce/page); the
+# <instrument>_dsp.h) and the page (index.html: web/index.html with juce/page); the
 # engine is Source/CremonaEngine.h, the plugin Source/CremonaProcessor.cpp, the
 # editor, a web view that shows the page, Source/CremonaEditor.cpp.
 cmake_minimum_required(VERSION 3.22)
@@ -17,7 +17,7 @@ set(JUCE_DIR "" CACHE PATH "JUCE 8 checkout; downloaded when empty")
 set(CREMONA_EXPORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../generated/juce" CACHE PATH "make juce-export output")
 option(CREMONA_INSTALL_PLUGINS "Copy the AU and VST3 into ~/Library/Audio/Plug-Ins after each build" OFF)
 
-foreach(file CremonaDsp.h CelloDsp.h index.html)
+foreach(file violin_dsp.h viola_dsp.h cello_dsp.h index.html)
     if(NOT EXISTS "${CREMONA_EXPORT_DIR}/${file}")
         message(FATAL_ERROR "No ${file} in ${CREMONA_EXPORT_DIR}: run make juce-export first.")
     endif()

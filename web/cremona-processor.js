@@ -1,6 +1,6 @@
 // AudioWorklet of the web page: the worklet of the original page
 // (reference/index.html, <script id="worklet">) with the Faust engine in place
-// of the JavaScript model. The page hands it the compiled dsp/cremona_web.dsp.
+// of the JavaScript model. The page hands it the compiled dsp/<instrument>_web.dsp.
 import { CremonaEngine } from "./cremona-engine.js";
 
 registerProcessor("cremona", class extends AudioWorkletProcessor {

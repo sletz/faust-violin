@@ -4,16 +4,16 @@
 For every case, the original physical model (the <script id="dsp"> of
 reference/index.html, the code the page runs in its AudioWorklet) is rendered
 in Node by tests/render_ref.mjs, the note controls turned into the events the
-page's keyboard handlers fire; and dsp/cremona.dsp is rendered by faustprobe
+page's keyboard handlers fire; and dsp/violin.dsp is rendered by faustprobe
 in double precision with the same knobs (--set) and the same note controls at
 the same frames (--at). Both compute in double, as the original does (its
 Float64Array state; the worklet's Float32Array output is not part of the
-model). --instrument cello runs the same cases a twelfth lower, dsp/cello.dsp
-against the original model as scripts/cello_model.mjs changes it. A case passes when the largest sample difference, on both channels,
+model). --instrument viola or cello runs the same cases on its strings, dsp/viola.dsp or
+dsp/cello.dsp against the original model as scripts/family.mjs changes it. A case passes when the largest sample difference, on both channels,
 stays 60 dB under the reference peak (--tolerance-db). The bound is the test:
 it is never moved to make a case pass.
 
-Usage: tests/parity.py [--instrument violin|cello] [-k SUBSTRING] [--keep DIR] [--tolerance-db -60] [--json FILE] [-j N]
+Usage: tests/parity.py [--instrument violin|viola|cello] [-k SUBSTRING] [--keep DIR] [--tolerance-db -60] [--json FILE] [-j N]
 Environment: FAUSTPROBE, NODE (default: from PATH).
 """
 
@@ -23,6 +23,7 @@ import json
 import math
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,8 +33,8 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FAUSTPROBE = os.environ.get("FAUSTPROBE", "faustprobe")
 NODE = os.environ.get("NODE", "node")
-DSP = {"violin": ROOT / "dsp" / "cremona.dsp", "cello": ROOT / "dsp" / "cello.dsp"}
-SHIFT = {"violin": 0, "cello": -19}   # the open strings, from those of the violin
+DSP = {i: ROOT / "dsp" / f"{i}.dsp" for i in ("violin", "viola", "cello")}
+OPENS = {i: [int(x) for x in re.search(r"OPENS = \(([\d, ]+)\)", (ROOT / "dsp" / f"{i}.lib").read_text())[1].split(",")] for i in DSP}
 PRESETS = json.loads((ROOT / "presets" / "presets.json").read_text())
 
 # faustprobe path fragments of the note controls; the knobs are their names with "_"
@@ -117,8 +118,10 @@ def build_cases():
 
 
 def on(instrument, c):
-    """The case on that instrument: its keys follow the open strings."""
-    move = lambda d: {k: v + SHIFT[instrument] if k == "key" else v for k, v in d.items()}
+    """The case on that instrument: its keys follow the lowest string, and the cases of the open strings each of them."""
+    first, opens = OPENS["violin"], OPENS[instrument]
+    shift = opens[0] - first[0] if not c["name"].startswith("open-") else opens[first.index(c["set"]["key"])] - c["set"]["key"]
+    move = lambda d: {k: v + shift if k == "key" else v for k, v in d.items()}
     return {**c, "instrument": instrument, "set": move(c["set"]), "at": [[t, move(d)] for t, d in c["at"]]}
 
 

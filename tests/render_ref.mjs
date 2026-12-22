@@ -1,6 +1,6 @@
 // Renders a case with the original model (reference/index.html), as the page plays it live.
 //   node tests/render_ref.mjs CASE.json OUT.f64
-// CASE: { "instrument": "violin" (or "cello": scripts/cello_model.mjs), "sr": 48000, "frames": N, "set": {"Bow pressure": 50, ...}, "at": [[frame, {"gate": 1, "key": 69, ...}], ...] }
+// CASE: { "instrument": "violin" (or another of scripts/family.mjs), "sr": 48000, "frames": N, "set": {"Bow pressure": 50, ...}, "at": [[frame, {"gate": 1, "key": 69, ...}], ...] }
 // "set" gives the knobs (names of the page's CONTROLS) and the initial note controls; "at" the changes,
 // at exact frames. The note controls are turned into the events the page's keyboard handlers fire
 // (noteOn, noteOff, the space bar, the articulation buttons, a MIDI expression controller).

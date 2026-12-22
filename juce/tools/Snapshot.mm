@@ -74,7 +74,7 @@ int main (int argc, char** argv)
         p.setArticulation (2);
         // each instrument: its lowest and highest keys, nothing below, and the one that is left rings out
         const auto names = dynamic_cast<juce::AudioParameterChoice*> (p.getParameters()[12])->choices;
-        const int low[] = { 55, 36 };
+        const int low[] = { 55, 48, 36 };
         p.setArticulation (0);
         for (int i = names.size(); --i >= 0;)
         {
