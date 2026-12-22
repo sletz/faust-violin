@@ -23,7 +23,7 @@ patch('<meta charset="utf-8">\n', `<meta charset="utf-8">
      with the Faust port of its model (dsp/cremona_web.dsp, compiled to WebAssembly) in its AudioWorklet. -->
 `);
 patch('<title>Cremona, a physically modelled violin</title>', '<title>Cremona in Faust, a physically modelled violin</title>');
-patch('<h1>Cremona</h1>', '<h1 title="The model runs in Faust: dsp/cremona_web.dsp, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span></h1>');
+patch('<h1>Cremona</h1>', '<h1 title="The model runs in Faust: dsp/cremona_web.dsp, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 \'Avenir Next\',\'Segoe UI\',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a></h1>');
 patch(/<script type="text\/plain" id="worklet">[\s\S]*?<\/script>\n/,
   '<!-- The AudioWorklet is web/cremona-processor.js: the Faust engine in place of the model above, which the page still reads for its constants. -->\n');
 patch(`const moduleURL = URL.createObjectURL(new Blob([$('#dsp').textContent, $('#worklet').textContent], { type: 'text/javascript' }));
