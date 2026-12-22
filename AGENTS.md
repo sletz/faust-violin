@@ -60,8 +60,9 @@ with `-ffp-contract=off`. The notes of the host in
    `fs / 48000` in the hall), divide by `opaque(constant)`. Library
    functions are welcome in the linear parts (body, hall, decimation), where
    another rounding stays at 1e-14; not in the loop of the strings, whose
-   friction amplifies it. `de.fdelay1` is not `de.fdelay`: its second tap is
-   read a sample late, which matters when the delay moves.
+   friction amplifies it. The hall uses `de.fdelay`, not `de.fdelay1`: the
+   second is the same interpolation, but within 5e-6 of a whole delay it
+   extrapolates from the next pair of samples (5e-9 in the hall's output).
 3. **A change of `dsp/` runs `make check`, `make parity`,
    `make check-robust`, `make web-check` and `make juce-check`** before it is committed (a
    change of `web/` runs `make web-check`); report the counts in the
