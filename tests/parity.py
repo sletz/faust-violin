@@ -82,6 +82,11 @@ def build_cases():
     cases.append(case("pizzicato-run", 1.8, set={"articulation": 2}, at=pz))
     cases.append(case("pizzicato-then-bow", 1.8, set=held(69, articulation=2), at=[(0.3, {"gate": 0}), (0.6, {"articulation": 0}),
                                                                                     (0.8, {"gate": 1, "key": 72}), (1.5, {"gate": 0})]))
+    # A pluck while the violin rests, between two runs of control() (every 16 samples): it waits for the next one
+    for off in (1, 7, 15):
+        cases.append(case(f"pizzicato-at-rest-{off}", 1.0, set={"articulation": 2, "key": 67}, at=[((4800 + off) / 48000, {"gate": 1})]))
+    cases.append(case("pizzicato-at-rest-two-strings", 1.0, set={"articulation": 2, "key": 67},
+                      at=[(4803 / 48000, {"gate": 1}), (4805 / 48000, {"key": 76}), (4808 / 48000, {"key": 78})]))
     # Dynamics: the velocity of a note-on, an expression change during a note
     for vel in (0.35, 1.45):
         cases.append(case(f"velocity-{vel}", 1.2, set=held(69, velocity=vel), at=[(0.9, {"gate": 0})]))

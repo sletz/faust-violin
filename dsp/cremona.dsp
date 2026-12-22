@@ -381,8 +381,9 @@ HIST = 8;  // string steps per sample the display can follow: os <= 8, rates fro
 
 //============================ Violin.fire ====================================
 // What the events change (fire()), of the violin, then of each string; then for
-// each string plk, a pluck fired in this sample, and iext, its strength (s.iext).
-NEVK = 26 + 4 * 10;                  // kept from one sample to the next
+// each string plk, a pluck that the strings have not taken yet (at rest they run
+// again only after the next control()), and iext, its strength (s.iext).
+NEVK = 26 + 4 * 10;
 NEV = NEVK + 4 * 2;
 evState(at) = environment {
   gate = at(0); lead = at(1); dir = at(2); strokes = at(3); soft = at(4); atk = at(5); rel = at(6);
@@ -691,12 +692,12 @@ with {
 // the step computes from the outputs of the blocks. The rest lives in the blocks.
 // Keep it so: with a recursion of its own in the step, a value that reads a block
 // (cr, thud, band) makes faust-rs emit that block, the strings included, once more.
-NS = NEVK + 6 + 12 + 4 * 5;
+NS = NEV + 6 + 12 + 4 * 5;
 stState(at) = environment {
-  bowPos = at(NEVK); level = at(NEVK + 1); seed = at(NEVK + 2); bodyV = at(NEVK + 3);
-  cr = at(NEVK + 4); thud = at(NEVK + 5); band(kb) = at(NEVK + 6 + kb);
+  bowPos = at(NEV); level = at(NEV + 1); seed = at(NEV + 2); bodyV = at(NEV + 3);
+  cr = at(NEV + 4); thud = at(NEV + 5); band(kb) = at(NEV + 6 + kb);
   pitch(i) = str(i, 0); wt(i) = str(i, 1); energy(i) = str(i, 2); f(i) = str(i, 3); ext(i) = str(i, 4);
-  str(i, k) = at(NEVK + 18 + 5 * i + k);
+  str(i, k) = at(NEV + 18 + 5 * i + k);
 };
 // its first values, in the order of evState and stState
 INIT = (_, from(2), from(-1), _, _, from(0.04), from(0.08),        // gate lead dir strokes soft atk rel
@@ -704,6 +705,7 @@ INIT = (_, from(2), from(-1), _, _, from(0.04), from(0.08),        // gate lead 
         _, _, from(0.11), from(0.5), _,                            // hand hv hb hp idleHand
         _, _, _, _, _, _, from(1), _,                              // fe ve age knock slide start even0 nfr
         par(i, 4, (from(OPEN(i)), from(OPEN(i)), from(1), from(1), _, _, _, _, _, _)),   // from to gl gi held want acc cat sage pluck
+        par(i, 8, _),                                              // plk iext
         from(0.3), _, from(48271), _, _, _, par(kb, 12, _),        // bowPos level seed bodyV cr thud band
         par(i, 4, (from(OPEN(i)), _, _, _, _)))                    // pitch wt energy f ext
 with { from(v) = select2(first, _, v); };   // the other state variables start at 0, as every recursion does
@@ -725,6 +727,7 @@ stepOn(l)
     par(i, 4, (atRest(i, OPEN(i), e.from(i)), atRest(i, OPEN(i), e.to(i)), atTick(ite(c.rest(i), 1, c.gl(i)), e.gl(i)), e.gi(i),
                e.held(i), e.want(i), atTick(c.acc(i), e.acc(i)), atTick(c.cat(i), e.cat(i)), atTick(c.sage(i), e.sage(i)),
                atRest(i, 0, e.pluck(i)))),
+    par(i, 4, ite(run, 0, e.plk(i))), par(i, 4, e.iext(i)),
     c.bowPos, levelN, seedN, bodyOut(2), cr, thud, par(kb, 12, band(kb)),
     par(i, 4, (c.pitch(i), c.wt(i), c.energy(i), ite(run, strOut(2 + i), s.f(i)), ite(run, strOut(6 + i), s.ext(i)))),
     // the outputs
@@ -776,10 +779,9 @@ with {
   anyFire = sum(k, K, fired(k)) > 0;
 
   //---------------- Violin.fire on the events of the sample ----------------
-  before(k) = case { (1) => nth(l, k); (0) => 0; }(k < NEVK);   // plk and iext last one sample
   evIn = par(k, K, slot(k)), s.bowPos, ba.time, par(i, 4, s.energy(i)), par(i, 4, s.wt(i)), par(i, 4, s.pitch(i)),
-         par(k, NEV, before(k));
-  evOut(k) = ite(anyFire, outOf((anyFire, evIn) : ondemand(fireAll), k), before(k));
+         par(k, NEV, nth(l, k));
+  evOut(k) = ite(anyFire, outOf((anyFire, evIn) : ondemand(fireAll), k), nth(l, k));
 
   //---------------- Violin.control ----------------
   ctlIn = s.seed, s.bowPos, s.level, hum, now, par(i, 4, s.f(i)), par(i, 4, s.ext(i)), par(k, NEV, evOut(k));
