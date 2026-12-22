@@ -19,13 +19,17 @@ declare options "[midi:on]";
 // the body and the hall then). Needs faust-rs.
 
 import("stdfaust.lib");
-tb = library("cremona_tables.lib");
+// The instrument: what tells the cello (dsp/cello.lib) from the violin (dsp/violin.lib).
+// dsp/cello.dsp is this program with ins = library("cello.lib").
+ins = library("violin.lib");
+tb = ins.tables;
 
 //============================ Constants (top of the dsp script) =============
 TAU = 2 * ma.PI;
 CTL = 16;
-SIZE = 2048;                         // delay buffers of a string, in string steps
-OPEN(i) = nth((55, 62, 69, 76), i);   // G3 D4 A4 E5
+SIZE = ins.SIZE;                     // delay buffers of a string, in string steps
+OPEN(i) = nth(ins.OPENS, i);          // the open strings: G3 D4 A4 E5
+LOW = ins.LOW; HIGH = ins.HIGH;       // the range of the keyboard
 MU_S = 0.8; MU_D = 0.3; V0 = 0.1;    // rosin friction: static, dynamic, Stribeck speed
 TORS = 0.3; TSPEED = 5.2;            // torsional admittance ratio, torsional / transverse speed
 hz(m) = 440 * pow(2, (m - 69) / 12);
@@ -80,12 +84,12 @@ knob(i) = ba.take(i + 1, (
   hslider("h:Cremona/v:[3]Instrument/[2]Reverb[unit:%]", 0, 0, 30, 0.1) * 0.01,
   hslider("h:Cremona/v:[3]Instrument/[3]Volume[unit:%]", 75, 0, 100, 0.1) * 0.01));
 
-// The note: the key and the gate of the page's keyboard (MIDI 55 to 100, the
+// The note: the key and the gate of the page's keyboard (MIDI 55 to 100 for the violin, the
 // range of noteOn), the dynamic level of a note-on (1 for the computer keys,
 // 0.35 + v / 127 * 1.1 for a MIDI velocity v; a change during a held note is
 // the DYN of the expression controller, ramp 30 ms), the articulation buttons,
 // and the space bar (a new bow stroke on the held note).
-keyUI = hslider("h:Cremona/v:[0]Note/[0]key[midi:key]", 69, 55, 100, 1);
+keyUI = hslider("h:Cremona/v:[0]Note/[0]key[midi:key]", ins.KEY, LOW, HIGH, 1);
 gateUI = button("h:Cremona/v:[0]Note/[1]gate");
 velUI = hslider("h:Cremona/v:[0]Note/[2]velocity", 1, 0.1, 1.5, 0.01);
 articUI = nentry("h:Cremona/v:[0]Note/[3]Articulation[style:radio{'Bowed':0;'Tremolo':1;'Pizzicato':2}]", 0, 0, 2, 1);
@@ -128,17 +132,17 @@ with {
   // Violin.telemetry: k = i < 4 ? i : min(11, 4 + log2(f / 600) * 2.1 | 0),
   // c = a1 / (1 - a2), q = (y1 c - y2) / sqrt(max(.0004, 1 - c c)),
   // t[22 + k] += .45 sqrt(y1 y1 + q q) |gl|
-  band(i) = ite(i < 4, i, min(11, int(4 + log(freq(i) / 600) / log(2) * 2.1)));
+  band(i) = ite(i < 4, i, min(11, int(4 + log(freq(i) / ins.BANDF) / log(2) * 2.1)));
   energy(i, y1, y2) = 0.45 * sqrt(y1 * y1 + q * q) * abs(nth(tb.modeGL, i))
   with {
     c = r.a1 / (1 - r.a2); r = resonator(i);
     q = (y1 * c - y2) / sqrt(max(0.0004, 1 - c * c));
   };
   bands = par(i, N, energy(i)) <: par(kb, 12, (par(i, N, *(band(i) == kb)) :> _));
-  k = 1 - exp(-TAU * 2600 / FS);
+  k = 1 - exp(-TAU * ins.DRYF / FS);
   dry = lag(k, x) * 0.4 * (1 - amount);
-  // "Below the air mode the f-holes and the plates cancel": high-pass at 330 Hz, transposed direct form II
-  hw = TAU * 330 / FS; hal = sin(hw) / 1.9; ha0 = 1 + hal;
+  // "Below the air mode the f-holes and the plates cancel": high-pass (330 Hz), transposed direct form II
+  hw = TAU * ins.HPF / FS; hal = sin(hw) / 1.9; ha0 = 1 + hal;
   hb = (1 + cos(hw)) / 2 / ha0; h1 = 2 * cos(hw) / ha0; h2 = (hal - 1) / ha0;
   hp = fi.tf22t(hb, -2 * hb, hb, 0 - h1, 0 - h2);
 };
@@ -214,7 +218,7 @@ with {
   ctlNow = sub0 & ctl;                // control() ran before this sample
   firstRun = kk == 0;
   steps = CTL * OS;                   // BowedString constructor: steps
-  pB = exp(-TAU * 13000 / FSI);
+  pB = exp(-TAU * ins.BRIDGEF / FSI);
   extN0 = int(0.007 * FSI);           // fire(PLUCK): s.extN = .007 * s.fs | 0
 
   // Values that control() sets on the string (tune: p, g; Violin.control: noise, gain), held to the next control.
@@ -424,21 +428,21 @@ with {
   endLike = isEnd | isLoad;           // load() fires END first
 
   // chooseString: keep a slurred melody on one string when the hand can reach it
-  autoString(n) = (n >= 62) + (n >= 69) + (n >= 76);
+  autoString(n) = (n >= OPEN(1)) + (n >= OPEN(2)) + (n >= OPEN(3));
   choose(m, sl) = ite(keep, s.lead, autoString(m))
   with {
     up = m - stringAt(s.lead, OPEN);
     keep = (sl > 0) & (up >= 0) & (up < 13) & (abs(m - stringAt(s.lead, s.to)) < 6) & not((up > 6) & (s.lead < 3));
   };
-  // NOTE: a midi (55..100), b mode (0 new bow, 1 slur, 2 chord roll), c time, d string, e second note on d + 1
-  am = clamp(55, 100, A);
+  // NOTE: a midi (LOW..HIGH), b mode (0 new bow, 1 slur, 2 chord roll), c time, d string, e second note on d + 1
+  am = clamp(LOW, HIGH, A);
   slurN = (B > 0) & (s.gate > 0);
   siN = ite(D >= 0, int(D), choose(am, slurN));
   onN(i) = (i == siN) | ((E > 0) & (i == siN + 1));
   // PLUCK: a midi, b strength, d string
   siP = ite(D >= 0, int(D), autoString(A));
   // FINGER: a midi (0: open string), c glide time
-  aF = clamp(55, 100, A);
+  aF = clamp(LOW, HIGH, A);
   siF = ite(A != 0, choose(aF, 1), s.lead);
   moveF = siF != s.lead;
 
@@ -621,7 +625,7 @@ with {
   rateRow = sum(j, 6, FS > (nth(tb.evenRates, j) + nth(tb.evenRates, j + 1)) / 2);
   even(j) = rdtable(tb.evenTable, int(rateRow * 47 + j));
   evened(ptc, amount) = 1 + amount * (even(i) + (even(i + 1) - even(i)) * (x - i) - 1)
-  with { x = clamp(0, 45.99, ptc - 55); i = int(x); };
+  with { x = clamp(0, 45.99, ptc - LOW); i = int(x); };
 
   // The strings in control()
   glN(i) = min(1, e.gl(i) + e.gi(i));
@@ -663,14 +667,14 @@ with {
   depthC = ite(stringAt(e.lead, still), 0, depthL);
   vibC = stringAt(e.lead, vib);
   // Ringing time: open strings ring long, a held finger absorbs more, a finger that leaves absorbs most
-  T60(i) = ite(isOpen(i), 1.9, ite(e.held(i) > 0, 0.8, 0.3)) * pow(2, 1.6 - 5 * dm) * pow(440 / sf0(i), 0.4);
-  fc(i) = (6200 + 2300 * i) * pow(2, 0.6 - 2 * dm);
+  T60(i) = ite(isOpen(i), nth(ins.RING, 0), ite(e.held(i) > 0, nth(ins.RING, 1), nth(ins.RING, 2))) * pow(2, 1.6 - 5 * dm) * pow(ins.RINGF / sf0(i), 0.4);
+  fc(i) = (ins.LOSSF + ins.LOSSD * i) * pow(2, 0.6 - 2 * dm);
   // BowedString.tune: loop losses, stiffness, and the delays without the phase delays of the loop filters
   tune(i) = db, dn, lp, g
   with {
     f0 = sf0(i);
     w = TAU * f0 / FSI; P = FSI / f0; s = sin(w); c = cos(w);
-    q = exp(-TAU * 13000 / FSI);
+    q = exp(-TAU * ins.BRIDGEF / FSI);
     lp = exp(-TAU * fc(i) / FSI);
     ap = -0.8 + 0.09 * i;
     g = pow(10, -3 / (f0 * T60(i)));
@@ -812,7 +816,7 @@ with {
   sK = xs(seedS); qn = rnd(sK);
   seedN = ite(knocking, sK, seedS);
   // corner rounding: this.cr += this.crK * (x - this.cr); x = this.cr + (x - this.cr) * this.crG
-  cr = ite(run, s.cr + (1 - exp(-TAU * 2000 / FS)) * (bridge - s.cr), s.cr);
+  cr = ite(run, s.cr + (1 - exp(-TAU * ins.CORNERF / FS)) * (bridge - s.cr), s.cr);
   xr = cr + (bridge - cr) * c.crG;
   // the knock of a finger on the fingerboard and the noise of a sliding finger
   knocking = run & (e.knock + e.slide > 1e-5);

@@ -1,0 +1,15 @@
+// The violin of dsp/cremona.dsp: the constants of the original model
+// (reference/index.html) that depend on the instrument. dsp/cello.lib gives the
+// same names for the cello.
+OPENS = (55, 62, 69, 76);      // G3 D4 A4 E5
+LOW = 55; HIGH = 100; KEY = 69; // the keyboard, and the key it starts on
+SIZE = 2048;                   // delay buffers of a string: a power of two, more than a period of the lowest note
+BRIDGEF = 13000;               // BowedString: cutoff of the bridge reflection (Hz)
+RING = (1.9, 0.8, 0.3);        // Violin.control: T60 (s) of an open string, under a finger, of a finger that leaves
+RINGF = 440;                   //   at this frequency
+LOSSF = 6200; LOSSD = 2300;    // cutoff of the losses at the finger, on string 0 and more on each next one
+CORNERF = 2000;                // Violin constructor: crK, where the corner rounding splits the spectrum
+DRYF = 2600;                   // Body: low-pass of the path past the modes
+HPF = 330;                     // Body: high-pass, below the air mode the radiation falls
+BANDF = 600;                   // Violin.telemetry: where the bands of the dense modes start
+tables = library("cremona_tables.lib");   // the modes and the evenness of the body

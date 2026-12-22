@@ -8,11 +8,12 @@ page's keyboard handlers fire; and dsp/cremona.dsp is rendered by faustprobe
 in double precision with the same knobs (--set) and the same note controls at
 the same frames (--at). Both compute in double, as the original does (its
 Float64Array state; the worklet's Float32Array output is not part of the
-model). A case passes when the largest sample difference, on both channels,
+model). --instrument cello runs the same cases a twelfth lower, dsp/cello.dsp
+against the original model as scripts/cello_model.mjs changes it. A case passes when the largest sample difference, on both channels,
 stays 60 dB under the reference peak (--tolerance-db). The bound is the test:
 it is never moved to make a case pass.
 
-Usage: tests/parity.py [-k SUBSTRING] [--keep DIR] [--tolerance-db -60] [--json FILE] [-j N]
+Usage: tests/parity.py [--instrument violin|cello] [-k SUBSTRING] [--keep DIR] [--tolerance-db -60] [--json FILE] [-j N]
 Environment: FAUSTPROBE, NODE (default: from PATH).
 """
 
@@ -31,7 +32,8 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FAUSTPROBE = os.environ.get("FAUSTPROBE", "faustprobe")
 NODE = os.environ.get("NODE", "node")
-DSP = ROOT / "dsp" / "cremona.dsp"
+DSP = {"violin": ROOT / "dsp" / "cremona.dsp", "cello": ROOT / "dsp" / "cello.dsp"}
+SHIFT = {"violin": 0, "cello": -19}   # the open strings, from those of the violin
 PRESETS = json.loads((ROOT / "presets" / "presets.json").read_text())
 
 # faustprobe path fragments of the note controls; the knobs are their names with "_"
@@ -114,6 +116,12 @@ def build_cases():
     return cases
 
 
+def on(instrument, c):
+    """The case on that instrument: its keys follow the open strings."""
+    move = lambda d: {k: v + SHIFT[instrument] if k == "key" else v for k, v in d.items()}
+    return {**c, "instrument": instrument, "set": move(c["set"]), "at": [[t, move(d)] for t, d in c["at"]]}
+
+
 def render_ref(c, tmp):
     spec = tmp / f"{c['name']}.json"
     out = tmp / f"{c['name']}.ref.f64"
@@ -136,7 +144,7 @@ def render_faust(c, tmp):
                 cmd += ["--set", f"{path(k)}={v}"]
             else:
                 cmd += ["--at", str(frame), f"{path(k)}={v}"]
-    cmd.append(str(DSP))
+    cmd.append(str(DSP[c["instrument"]]))
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError(f"faustprobe failed on {c['name']}:\n{r.stderr}")
@@ -163,13 +171,14 @@ def compare(c, tmp, tol_db):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--instrument", choices=list(DSP), default="violin")
     ap.add_argument("-k", help="only the cases whose name contains this")
     ap.add_argument("--keep", help="keep the renders in this directory")
     ap.add_argument("--tolerance-db", type=float, default=-60.0)
     ap.add_argument("--json", help="write the results to this file")
     ap.add_argument("-j", type=int, default=os.cpu_count() or 4)
     args = ap.parse_args()
-    cases = [c for c in build_cases() if not args.k or args.k in c["name"]]
+    cases = [on(args.instrument, c) for c in build_cases() if not args.k or args.k in c["name"]]
     tmp_ctx = tempfile.TemporaryDirectory() if not args.keep else None
     tmp = pathlib.Path(args.keep or tmp_ctx.name)
     tmp.mkdir(parents=True, exist_ok=True)

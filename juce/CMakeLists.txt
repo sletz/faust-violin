@@ -17,7 +17,7 @@ set(JUCE_DIR "" CACHE PATH "JUCE 8 checkout; downloaded when empty")
 set(CREMONA_EXPORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../generated/juce" CACHE PATH "make juce-export output")
 option(CREMONA_INSTALL_PLUGINS "Copy the AU and VST3 into ~/Library/Audio/Plug-Ins after each build" OFF)
 
-foreach(file CremonaDsp.h index.html)
+foreach(file CremonaDsp.h CelloDsp.h index.html)
     if(NOT EXISTS "${CREMONA_EXPORT_DIR}/${file}")
         message(FATAL_ERROR "No ${file} in ${CREMONA_EXPORT_DIR}: run make juce-export first.")
     endif()

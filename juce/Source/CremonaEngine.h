@@ -1,5 +1,6 @@
-// The engine of the plugin: the Faust port (dsp/cremona_web.dsp, compiled to
-// C++ in double precision by faust-rs, make juce-export) behind the interface
+// The engine of the plugin: the Faust port (dsp/cremona_web.dsp, or
+// dsp/cello_web.dsp for the cello, compiled to C++ in double precision by
+// faust-rs, make juce-export) behind the interface
 // of the original's Violin class: setParams, load, stop, fire, render,
 // telemetry, time. It is web/cremona-engine.js in C++: a change of one goes
 // into the other, and make juce-check compares this one with the original
@@ -21,12 +22,14 @@
 #include <unordered_map>
 #include <vector>
 
+#include "CelloDsp.h"
 #include "CremonaDsp.h"
 
 namespace cremona
 {
-// Constants of the original model
-constexpr int SIZE = 2048, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7, NUM_KNOBS = 11;
+// Constants of the original model. SIZE, here only the lines rebuilt for the display, is the cello's: the violin needs half of it
+constexpr int SIZE = 4096, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7, NUM_KNOBS = 11;
+enum Instrument { VIOLIN, CELLO, NUM_INSTRUMENTS };
 enum Event { NOTE, LIFT, DYN, VIB, END, PLUCK, TREM, HAND, FINGER, LOAD };
 enum Tel { T_F0, T_TIME, T_LEAD, T_V, T_FORCE, T_BETA, T_BOW, T_GATE, T_LEVEL, T_COUNT, T_WEIGHT, T_PITCH = 14,
            T_ENERGY = 18, T_MODES = 22, T_PLAYER = 34, T_SHAPE = 40, TEL_SIZE = 40 + 4 * SHAPE };
@@ -50,10 +53,11 @@ class Engine
 public:
     static constexpr int BLOCK = 128;
 
-    explicit Engine (double sampleRate) : fs (sampleRate), os (std::max (1, int (std::floor (180000 / fs + 0.5))))
+    Engine (double sampleRate, Instrument instrument) : fs (sampleRate), os (std::max (1, int (std::floor (180000 / fs + 0.5))))
     {
-        dsp.init (int (fs));
-        Zones z; dsp.buildUserInterface (&z);
+        if (instrument == CELLO) model = std::make_unique<CelloDsp>(); else model = std::make_unique<CremonaDsp>();
+        model->init (int (fs));
+        Zones z; model->buildUserInterface (&z);
         for (int i = 0; i < NUM_KNOBS; ++i) knobs[size_t (i)] = z.get (KNOBS[i]);
         for (int k = 0; k < K; ++k)
         {
@@ -121,7 +125,7 @@ public:
             if (! queue.empty()) m = 1;
             else if (next < events()) m = int (std::min (double (m), std::max (1.0, std::ceil (start + ev (next) * fs) - double (clock))));
             if (tel) { if (i + m == n && m > 1) --m; else if (i + m == n) *telZone = ++telCount; }
-            dsp.compute (m, nullptr, outs.data());
+            model->compute (m, nullptr, outs.data());
             for (int k = 0; k < m; ++k) { L[i + k] = float (out[0][size_t (k)]); R[i + k] = float (out[1][size_t (k)]); }
             display (m);
             for (size_t c = 0; c < last.size(); ++c) last[c] = out[c][size_t (m - 1)];
@@ -150,6 +154,9 @@ public:
         for (size_t i = 0; i < 4; ++i) t[T_PLAYER + i] = float (v[O_PLAYER + i]);
         return t;
     }
+
+    // Nothing sounds, nothing plays and nothing waits: another block would be silent (the plugin then skips it)
+    bool idle() const { return last[O_IDLE] != 0 && queue.empty() && next >= events(); }
 
     const double fs;
     int overflow = 0;    // samples whose events did not all fit in the slots
@@ -255,7 +262,7 @@ private:
         for (int j = 0; j < SHAPE; ++j) o[j] = float ((double (o[j]) - y * j / (SHAPE - 1)) / (fs * os));
     }
 
-    CremonaDsp dsp;
+    std::unique_ptr<::dsp> model;
     int os;
     std::array<double*, NUM_KNOBS> knobs {};
     std::array<std::array<double*, 8>, K> slots {};

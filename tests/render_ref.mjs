@@ -1,22 +1,22 @@
 // Renders a case with the original model (reference/index.html), as the page plays it live.
 //   node tests/render_ref.mjs CASE.json OUT.f64
-// CASE: { "sr": 48000, "frames": N, "set": {"Bow pressure": 50, ...}, "at": [[frame, {"gate": 1, "key": 69, ...}], ...] }
+// CASE: { "instrument": "violin" (or "cello": scripts/cello_model.mjs), "sr": 48000, "frames": N, "set": {"Bow pressure": 50, ...}, "at": [[frame, {"gate": 1, "key": 69, ...}], ...] }
 // "set" gives the knobs (names of the page's CONTROLS) and the initial note controls; "at" the changes,
 // at exact frames. The note controls are turned into the events the page's keyboard handlers fire
 // (noteOn, noteOff, the space bar, the articulation buttons, a MIDI expression controller).
 // OUT: the two channels, interleaved, float64 little endian.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { model, CONTROLS } from './cremona.mjs';
+import { INSTRUMENTS, CONTROLS } from './cremona.mjs';
 
-const { Violin, EV } = model;
 const spec = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const instrument = INSTRUMENTS[spec.instrument ?? 'violin'], { Violin, EV } = instrument.model;
 const sr = spec.sr ?? 48000, frames = spec.frames;
 const params = CONTROLS.map(c => spec.set?.[c[0]] ?? c[4]);
 params.push(100); // the human player: no effect without a score
 const v = new Violin(sr);
 v.setParams(params, true);   // the AudioWorklet constructor: setParams(o.params, true)
 
-const ui = { gate: 0, key: 69, velocity: 1, articulation: 0, 'bow change': 0 };
+const ui = { gate: 0, key: instrument.key, velocity: 1, articulation: 0, 'bow change': 0 };
 for (const k of Object.keys(ui)) if (spec.set && k in spec.set) ui[k] = spec.set[k];
 const at = [[0, {}], ...(spec.at ?? [])].sort((a, b) => a[0] - b[0]);
 const fire = (...e) => { for (const [t, a = 0, b = 0, c = 0, d = -1, x = 0] of e) v.fire(t, a, b, c, d, x); };

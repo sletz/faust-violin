@@ -1,0 +1,16 @@
+// The cello of dsp/cello.dsp: the constants of dsp/violin.lib, for a cello.
+// scripts/cello_model.mjs makes the same changes in the original's JavaScript
+// model, which is the reference of the parity tests, and says where the values
+// come from: change the two together, then run make tables.
+OPENS = (36, 43, 50, 57);      // C2 G2 D3 A3
+LOW = 36; HIGH = 81; KEY = 50;
+SIZE = 4096;                   // a period of C2 is 2900 steps
+BRIDGEF = 10000;
+RING = (2.4, 1.1, 0.35);
+RINGF = 146.8;
+LOSSF = 3400; LOSSD = 1000;
+CORNERF = 1100;
+DRYF = 1500;
+HPF = 120;
+BANDF = 230;
+tables = library("cello_tables.lib");

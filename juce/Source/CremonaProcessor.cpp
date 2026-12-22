@@ -18,6 +18,10 @@ constexpr Knob KNOB[10] = {
     { "bow_noise", "Bow noise", "%", 0, 100, 25 },            { "damping", "Damping", "%", 0, 100, 30 },
     { "reverb", "Reverb", "%", 0, 30, 0 },                    { "volume", "Volume", "%", 0, 100, 75 } };
 enum { FIRE, LOAD_SCORE, STOP };
+// The instruments, in the order of the page's tabs: the lowest key, and the 46 semitones above it
+struct Range { const char* name; int low; };
+constexpr Range INSTRUMENT[NUM_INSTRUMENTS] = { { "Violin", 55 }, { "Cello", 36 } };
+constexpr int KEYS = 46;
 void set (juce::RangedAudioParameter& p, float v)
 {
     const auto n = p.convertTo0to1 (v);
@@ -38,6 +42,8 @@ CremonaProcessor::CremonaProcessor()
     }
     addParameter (articulation = new juce::AudioParameterChoice ({ "articulation", 1 }, "Articulation", { "Bowed", "Tremolo", "Pizzicato" }, 0));
     addParameter (human = new juce::AudioParameterBool ({ "human", 1 }, "Human player", true));
+    juce::StringArray names; for (auto& i : INSTRUMENT) names.add (i.name);
+    addParameter (instrument = new juce::AudioParameterChoice ({ "instrument", 1 }, "Instrument", names, 0));
     commands.reserve (1024); running.reserve (1024);
     startTimerHz (30);
 }
@@ -46,6 +52,7 @@ CremonaProcessor::~CremonaProcessor() { stopTimer(); }
 //============================ What the page asks ==============================
 void CremonaProcessor::post (Command c)
 {
+    c.instrument = instrument->getIndex();
     const juce::SpinLock::ScopedLockType lock (commandLock);
     if (commands.size() < commands.capacity()) commands.push_back (std::move (c));   // full: no audio is running
 }
@@ -58,6 +65,7 @@ void CremonaProcessor::setKnob (int i, double v)
     else set (*human, v > 0 ? 1.0f : 0.0f);
 }
 void CremonaProcessor::setArticulation (int i) { set (*articulation, float (i)); }
+void CremonaProcessor::setInstrument (int i) { set (*instrument, float (i)); }
 
 std::shared_ptr<Score> CremonaProcessor::makeScore (const juce::var& m)
 {
@@ -72,9 +80,9 @@ std::shared_ptr<Score> CremonaProcessor::makeScore (const juce::var& m)
     return s;
 }
 
-bool CremonaProcessor::renderWav (std::shared_ptr<Score> score, const std::array<double, NUM_KNOBS>& p, double sr, double seconds, const juce::File& file)
+bool CremonaProcessor::renderWav (int which, std::shared_ptr<Score> score, const std::array<double, NUM_KNOBS>& p, double sr, double seconds, const juce::File& file)
 {
-    auto e = std::make_unique<Engine> (sr);
+    auto e = std::make_unique<Engine> (sr, Instrument (which));
     e->setParams (p.data()); e->load (std::move (score), 0);
     const int n = int (std::ceil (seconds * sr)); const double fade = sr * .02;
     juce::MemoryOutputStream out (size_t (44 + n * 6));
@@ -102,6 +110,7 @@ std::vector<std::byte> CremonaProcessor::live()
     f[13] = human->get() ? 100.0f : 0.0f; f[14] = float (articulation->getIndex());
     const int keys = numHeldShown; f[15] = float (keys);
     for (int i = 0; i < keys; ++i) f[size_t (16 + i)] = float (heldShown[size_t (i)].load());
+    f[32] = float (instrument->getIndex());
     auto take = [&f] (juce::AbstractFifo& fifo, const std::vector<float>& data, int width)
     {
         const auto r = fifo.read (fifo.getNumReady());
@@ -125,15 +134,27 @@ void CremonaProcessor::timerCallback()
 //============================ The audio thread ================================
 void CremonaProcessor::prepareToPlay (double sampleRate, int)
 {
-    engine = std::make_unique<Engine> (sampleRate);
+    engines.clear();
+    for (int i = 0; i < NUM_INSTRUMENTS; ++i) engines.push_back (std::make_unique<Engine> (sampleRate, Instrument (i)));
+    playing = instrument->getIndex(); engine = engines[size_t (playing)].get();
     period = juce::roundToInt (sampleRate / 60); wait = 0; numHeld = 0; numHeldShown = 0;
     taken.fill (-1);
 }
-void CremonaProcessor::reset() { if (engine != nullptr) { allOff(); engine->stop(); } }
+void CremonaProcessor::reset() { if (engine != nullptr) { allOff(); for (auto& e : engines) e->stop(); } }
 
 bool CremonaProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo() || l.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
+}
+
+// Another tab: the keys are released, a piece stops, and the instrument that is left rings out
+void CremonaProcessor::takeInstrument()
+{
+    const int i = instrument->getIndex();
+    if (i == playing) return;
+    allOff(); if (handMode) engine->fire (HAND, 0, .11, .5, 0);
+    engine->stop();
+    playing = i; engine = engines[size_t (i)].get();
 }
 
 void CremonaProcessor::takeCommands()
@@ -144,20 +165,23 @@ void CremonaProcessor::takeCommands()
         std::swap (commands, running);
     }
     for (auto& c : running)
+    {
+        if (c.instrument != playing) continue;   // sent before the tab changed: that instrument has been stopped
         switch (c.type)
         {
             case FIRE: engine->fire (int (c.a[0]), c.a[1], c.a[2], c.a[3], c.a[4], c.a[5]); break;
             case LOAD_SCORE: numHeld = 0; engine->load (c.score, .06); break;   // scores still holds the one it replaces
             default: engine->stop(); break;
         }
+    }
     running.clear();
 }
 
 void CremonaProcessor::takeParameters()
 {
     auto changed = [this] (size_t i, float v) { if (taken[i] == v) return false; taken[i] = v; return true; };
-    for (size_t i = 0; i < 10; ++i) if (changed (i, knobs[i]->get())) engine->setParam (int (i), double (taken[i]));
-    if (changed (10, human->get() ? 100.0f : 0.0f)) engine->setParam (10, double (taken[10]));
+    for (size_t i = 0; i < 10; ++i) if (changed (i, knobs[i]->get())) for (auto& e : engines) e->setParam (int (i), double (taken[i]));
+    if (changed (10, human->get() ? 100.0f : 0.0f)) for (auto& e : engines) e->setParam (10, double (taken[10]));
     const bool first = taken[11] < 0;
     if (changed (11, float (articulation->getIndex())))
     { artic = int (taken[11]); if (! first || artic == 1) engine->fire (TREM, artic == 1 ? 11 : 0); }
@@ -167,7 +191,8 @@ void CremonaProcessor::takeParameters()
 void CremonaProcessor::noteOn (int m, double velocity)
 {
     const auto end = held.begin() + numHeld;
-    if (m < 55 || m > 100 || std::find (held.begin(), end, m) != end || numHeld == int (held.size())) return;
+    const int low = INSTRUMENT[playing].low;
+    if (m < low || m >= low + KEYS || std::find (held.begin(), end, m) != end || numHeld == int (held.size())) return;
     if (engine->time() >= 0) engine->stop();
     const int prev = numHeld ? held[size_t (numHeld - 1)] : -1;
     held[size_t (numHeld++)] = m;
@@ -198,7 +223,7 @@ void CremonaProcessor::midi (const juce::MidiMessage& m)
     else if (m.isController())
     {
         const int c = m.getControllerNumber(); const double v = m.getControllerValue() / 127.0;
-        if (c == 1) { engine->setParam (4, v * 60); depthFromMidi = float (v * 60); }
+        if (c == 1) { for (auto& e : engines) e->setParam (4, v * 60); depthFromMidi = float (v * 60); }
         else if (c == 2 || c == 11) engine->fire (DYN, .1 + v * 1.4, .03);
     }
 }
@@ -208,7 +233,7 @@ void CremonaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     if (engine == nullptr) { buffer.clear(); return; }
-    takeCommands(); takeParameters();
+    takeInstrument(); takeCommands(); takeParameters();
     auto next = midiMessages.cbegin(); const auto end = midiMessages.cend();
     float L[Engine::BLOCK], R[Engine::BLOCK];
     for (int i = 0; i < n;)
@@ -219,6 +244,11 @@ void CremonaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         // as the page's worklet: the telemetry at the end of the block that completes a period
         const bool post = wait - m <= 0;
         engine->render (L, R, m, post);
+        for (auto& e : engines) if (e.get() != engine && ! e->idle())
+        {
+            float l[Engine::BLOCK], r[Engine::BLOCK]; e->render (l, r, m);
+            for (int k = 0; k < m; ++k) { L[k] += l[k]; R[k] += r[k]; }
+        }
         const bool shown = editors > 0;
         if ((wait -= m) <= 0)
         {

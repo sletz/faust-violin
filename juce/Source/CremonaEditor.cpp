@@ -33,6 +33,7 @@ juce::WebBrowserComponent::Options CremonaEditor::options()
         })
         .withEventListener ("cremona", [this] (const juce::var& m) { message (m); })
         .withEventListener ("artic", [this] (const juce::var& i) { processor.setArticulation (juce::jlimit (0, 2, int (i))); })
+        .withEventListener ("instrument", [this] (const juce::var& i) { processor.setInstrument (int (i)); })
         .withEventListener ("hand", [this] (const juce::var& on) { processor.setHand (bool (on)); })
         .withEventListener ("midi", [this] (const juce::var&) { midiSettings(); })
         .withEventListener ("ready", [this] (const juce::var&) { ready = true; midiSource(); })
@@ -75,7 +76,7 @@ void CremonaEditor::exportWav (const juce::var& m)
     chooser = std::make_unique<juce::FileChooser> ("Export WAV",
         juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (name), "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-        [this, score = CremonaProcessor::makeScore (m), knobs, seconds, sr] (const juce::FileChooser& c)
+        [this, instrument = int (m["instrument"]), score = CremonaProcessor::makeScore (m), knobs, seconds, sr] (const juce::FileChooser& c)
         {
             juce::Component::SafePointer<CremonaEditor> safe (this);
             auto done = [safe] (bool ok)
@@ -86,7 +87,7 @@ void CremonaEditor::exportWav (const juce::var& m)
             };
             const auto file = c.getResult();
             if (file == juce::File()) return done (true);
-            pool.addJob ([=] { const bool ok = CremonaProcessor::renderWav (score, knobs, sr, seconds, file);
+            pool.addJob ([=] { const bool ok = CremonaProcessor::renderWav (instrument, score, knobs, sr, seconds, file);
                                juce::MessageManager::callAsync ([=] { done (ok); }); });
         });
 }

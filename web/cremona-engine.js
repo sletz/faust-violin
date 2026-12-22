@@ -1,5 +1,6 @@
-// The engine of the web page: the Faust port (dsp/cremona_web.dsp, compiled to
-// WebAssembly in double precision by faust-rs) behind the interface of the
+// The engine of the web page: the Faust port (dsp/cremona_web.dsp, or
+// dsp/cello_web.dsp for the cello, compiled to WebAssembly in double precision by
+// faust-rs) behind the interface of the
 // original's Violin class (reference/index.html, <script id="dsp">), so that the
 // page and its worklet call it as they call the original: setParams, load,
 // stop, fire, render, telemetry, time.
@@ -16,9 +17,8 @@
 //   runs the stroboscope of Violin.render.
 import { FaustWasmDsp } from "./faust-wasm-dsp.js";
 
-// Constants of the original model
-export const TAU = 2 * Math.PI, CTL = 16, SIZE = 2048, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7;
-export const OPEN = [55, 62, 69, 76];
+// Constants of the original model. SIZE, here only the lines rebuilt for the display, is the cello's: the violin needs half of it
+export const TAU = 2 * Math.PI, CTL = 16, SIZE = 4096, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7;
 export const TEL = { f0: 0, time: 1, lead: 2, v: 3, force: 4, beta: 5, bow: 6, gate: 7, level: 8, count: 9, weight: 10, pitch: 14, energy: 18, modes: 22, player: 34, shape: 40, size: 40 + 4 * SHAPE };
 export const EV = { NOTE: 0, LIFT: 1, DYN: 2, VIB: 3, END: 4, PLUCK: 5, TREM: 6, HAND: 7, FINGER: 8, LOAD: 9 };
 const K = 8, HIST = 8;   // event slots and string steps per sample of dsp/cremona.dsp
@@ -31,13 +31,13 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 export class CremonaEngine {
   /**
-   * @param {{module: WebAssembly.Module, json: Object}} compiled dsp/cremona_web.dsp
+   * @param {{module: WebAssembly.Module, json: Object}} compiled dsp/cremona_web.dsp or dsp/cello_web.dsp
    * @param {number} fs sample rate
    * @param {number} blockSize largest number of frames of a render call
    */
   constructor(compiled, fs, blockSize = 128) {
     this.dsp = new FaustWasmDsp(compiled, fs, blockSize);
-    if (!this.dsp.double) throw new Error("cremona_web.wasm must be compiled with -double");
+    if (!this.dsp.double) throw new Error("the WebAssembly module must be compiled with -double");
     this.fs = fs; this.os = Math.max(1, Math.round(180000 / fs));
     this.clock = 0; this.events = new Float64Array(0); this.next = 0; this.start = 0; this.track = null;
     this.queue = []; this.pending = []; this.count = new Array(K).fill(0); this.telCount = 0; this.overflow = 0;
@@ -45,7 +45,7 @@ export class CremonaEngine {
     this.tel = new Float32Array(TEL.size);
     this.last = new Float64Array(this.dsp.outputs);
     // display: the lines of the strings, rebuilt from what the DSP writes, and the stroboscope
-    this.bri = OPEN.map(() => new Float64Array(SIZE)); this.nut = OPEN.map(() => new Float64Array(SIZE)); this.w = 0;
+    this.bri = Array.from({ length: 4 }, () => new Float64Array(SIZE)); this.nut = Array.from({ length: 4 }, () => new Float64Array(SIZE)); this.w = 0;
     this.phase = [0, 0, 0, 0]; this.slipped = [false, false, false, false]; this.strobe = 0; this.wantShape = 0;
     this.shapes = this.os <= HIST;
   }

@@ -8,12 +8,12 @@ import { tmpdir } from "node:os";
 const TEL_SIZE = 40 + 4 * 48;
 
 export class NativeEngine {
-  constructor(program, fs) {
+  constructor(program, fs, instrument) {
     const dir = mkdtempSync(join(tmpdir(), "cremona-")), a = join(dir, "in"), b = join(dir, "out");
     execFileSync("mkfifo", [a, b]);
     spawn(program, [a, b], { stdio: "inherit" }).unref();
     this.in = openSync(a, "w"); this.out = openSync(b, "r"); rmSync(dir, { recursive: true });
-    this.send(0, fs);
+    this.send(0, fs, instrument === "cello" ? 1 : 0);
   }
   send(...v) { const b = Buffer.from(Float64Array.from(v).buffer); for (let i = 0; i < b.length;) i += writeSync(this.in, b, i); }
   read(n) {

@@ -3,7 +3,9 @@
 This repository ports Cremona (georgi/violin), a physically modelled solo
 violin, to Faust: `dsp/cremona.dsp` is the product, and `web/` the original's
 page with the port in its AudioWorklet (`dsp/cremona_web.dsp`, the same
-program with `web = 1`, compiled to WebAssembly). `reference/` is the
+program with `web = 1`, compiled to WebAssembly). `dsp/cello.dsp` is the same
+program with the constants of a cello, in a second tab of the page and of the
+plugin. `reference/` is the
 original repository as it was at the commit of `reference/UPSTREAM_COMMIT`;
 its model, the `<script type="text/plain" id="dsp">` element of
 `reference/index.html`, is the reference the port is checked against, sample
@@ -16,26 +18,27 @@ validation and its known differences with the original.
 
 ```bash
 make check        # compile dsp/ with faust-rs (double and single), the 10 knobs vs the page, tables and presets up to date
-make parity       # dsp/ (faustprobe, double) vs the original model in Node, 66 cases within -60 dB
+make parity       # dsp/ (faustprobe, double) vs the original model in Node, 66 cases per instrument within -60 dB
 make check-robust # faustcheck 0.4 or later (python3 -m pip install faustcheck): extremes, jumps, reinit, long, sr, precision
-make tables       # rewrite dsp/cremona_tables.lib from reference/index.html
+make tables       # rewrite dsp/*_tables.lib from reference/index.html
 make presets      # rewrite presets/presets.json from reference/index.html
-make web          # web/dsp/cremona.wasm (dsp/cremona_web.dsp) and web/index.html (from reference/index.html)
-make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 30 cases
+make web          # web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html (from reference/index.html)
+make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 30 cases per instrument
 make web-serve    # serve the page on http://127.0.0.1:8090/web/ (PORT=...)
-make cpp          # generated/cremona.cpp with faust-rs
+make cpp          # generated/<instrument>.cpp with faust-rs
 make juce JUCE_DIR=~/JUCE   # AU, VST3 and standalone in juce/build
-make juce-check   # the plugin's engine (juce/Source/CremonaEngine.h) vs the original model, the 30 cases
+make juce-check   # the plugin's engine (juce/Source/CremonaEngine.h) vs the original model, the cases of web-check
 make juce-snapshot JUCE_DIR=~/JUCE   # the plugin through MIDI and its editor in a window (macOS)
 make help         # every target and variable
 ```
 
-`faustcheck.json` lists the case of `make check-robust`. `test-results/` and
+`faustcheck.json` lists the cases of `make check-robust`. `test-results/` and
 `generated/` and `web/dsp/` are outputs, never committed.
-`dsp/cremona_tables.lib`, `presets/presets.json` and `web/index.html` are
+`dsp/*_tables.lib`, `presets/presets.json` and `web/index.html` are
 generated from the reference and committed; `make check` says when they are
 out of date. Change the page through `scripts/gen_web.mjs`, not by hand; its
-Gestures tab, which the original does not have, is in `scripts/page/`.
+instrument tabs and its Gestures tab, which the original does not have, are in
+`scripts/page/`.
 
 The plugin's editor is this page plus the two scripts of `juce/page/`
 (`scripts/gen_juce.mjs`). `juce/Source/CremonaEngine.h` and
@@ -104,6 +107,16 @@ with `-ffp-contract=off`. The notes of the host in
    a record (`evState`, `ctlOut`, `stState`). The order of the outputs of
    `fire`, `violinControl` and `step`, of `INIT` and of the record must agree;
    `dsp/cremona_web.dsp` lists the outputs that the page's engine reads.
+
+11. **One program, several instruments.** `dsp/cremona.dsp` has no constant of
+   the violin: what depends on the instrument is read in `ins`, which is
+   `violin.lib` unless another program replaces it
+   (`component("cremona.dsp")[ins = library("cello.lib");]`). An instrument other than
+   the violin has no original: its reference is the original's text changed by
+   `scripts/cello_model.mjs`. Change that file and the `.lib` together, then
+   run `make tables` and the checks. Compare the C++ of `make cpp`
+   before and after: the violin must not move. The README says that the
+   constants of the cello are estimates; do not present them as measurements.
 
 ## Git
 

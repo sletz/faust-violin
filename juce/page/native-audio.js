@@ -5,26 +5,27 @@
 const Native = {
   emit: (id, x) => window.__JUCE__.backend.emitEvent(id, x),
   on: (id, f) => window.__JUCE__.backend.addEventListener(id, f),
-  sampleRate: 48000, sentAt: -1e9, node: null, state: null, ring: new Float32Array(4096), head: 0,
+  sampleRate: 48000, sentAt: -1e9, nodes: [], state: null, ring: new Float32Array(4096), head: 0,
   async poll() {
     try {
-      const f = new Float32Array(await (await fetch('live.bin', { cache: 'no-store' })).arrayBuffer()), H = 32, S = TEL.size;
+      const f = new Float32Array(await (await fetch('live.bin', { cache: 'no-store' })).arrayBuffer()), H = 40, S = TEL.size;
       const frames = f[0], samples = f[1]; Native.sampleRate = f[2] || 48000;
       for (let k = 0; k < samples; k++) { Native.ring[Native.head] = f[H + frames * S + k]; Native.head = (Native.head + 1) & 4095; }
-      for (let k = 0; k < frames; k++) Native.node?.port.onmessage?.({ data: f.slice(H + k * S, H + (k + 1) * S) });
+      for (let k = 0; k < frames; k++) Native.nodes[f[32]]?.port.onmessage?.({ data: f.slice(H + k * S, H + (k + 1) * S) });
       Native.state?.(f);
     } catch (e) { console.error(e); }
     requestAnimationFrame(Native.poll);
   },
 };
 // The page's messages, with plain arrays for JSON
+// One node per instrument (the tabs), as in the page: the plugin sends what it plays to the instrument that plays it
 class NativeNode {
   constructor() {
     this.port = { onmessage: null, postMessage: m => {
       if (m.params) Native.sentAt = performance.now();
       Native.emit('cremona', m.events ? { events: Array.from(m.events), track: m.track ? Array.from(m.track) : [] } : m);
     } };
-    Native.node = this;
+    Native.nodes[Object.values(INSTRUMENTS).indexOf(instrument)] = this;
   }
   connect(x) { return x; }
   disconnect() {}

@@ -30,11 +30,17 @@ mouse, pieces played from scores with gestures measured from a real violinist
 
 This repository ports the **model** to Faust, with the controls of the page's
 live instrument, and makes a **web page** of it: the original page, with the
-Faust port in its AudioWorklet in place of the JavaScript model.
+Faust port in its AudioWorklet in place of the JavaScript model. The page and
+the plugin have a second tab, a **cello** made from the same model.
 
 - `dsp/cremona.dsp` — the instrument: the ten knobs of the page under the
   same names, ranges, defaults and units, and the note controls of its
   keyboard (`key`, `gate`, `velocity`, `Articulation`, `bow change`);
+- `dsp/violin.lib` — what makes it a violin: the open strings, the range, the
+  losses, the body;
+- `dsp/cello.dsp`, `dsp/cello.lib`, `dsp/cello_tables.lib`,
+  `dsp/cello_web.dsp` — the same program with the constants of a cello (*The
+  cello*, below);
 - `dsp/cremona_tables.lib` — the 208 body modes and the evenness tables,
   generated from `reference/index.html` by the original's own code
   (`make tables`);
@@ -70,12 +76,12 @@ a C++17 compiler.
 ```sh
 make help          # the list of targets
 make check         # compile with faust-rs, the knobs against the page, tables and presets up to date
-make parity        # the port vs the original model, 66 cases (about 15 s)
-make check-robust  # the port as a Faust program: extremes, jumps, reinit, long, sr, precision (about 2 min)
-make web           # web/dsp/cremona.wasm and web/index.html
-make web-check     # the web engine vs the original model: live play and every piece, 30 cases (about 2.5 min)
+make parity        # the port vs the original model, 66 cases per instrument (3 min)
+make check-robust  # the port as a Faust program: extremes, jumps, reinit, long, sr, precision (several minutes)
+make web           # web/dsp/*.wasm and web/index.html
+make web-check     # the web engine vs the original model: live play and every piece, 30 cases per instrument (about 1.5 min)
 make web-serve     # the page on http://127.0.0.1:8090/web/ (PORT=...)
-make cpp           # generated/cremona.cpp (faust-rs)
+make cpp           # generated/cremona.cpp and cello.cpp (faust-rs)
 make juce JUCE_DIR=~/JUCE   # the plugin: AU, VST3 and standalone
 make juce-run      # build and open the standalone application
 make juce-check    # the plugin's engine vs the original model: the 30 cases of web-check
@@ -151,6 +157,48 @@ it follows. The structure:
   (`Body` constructor), the evenness of each semitone from `Body.evenness`,
   both computed by `scripts/gen_tables.mjs` with the original's code.
 
+## The cello
+
+![The cello, in the 3D view of the page](docs/images/cello.jpg)
+
+There is no cello in the original. This one is its violin with other
+constants, and nothing else: `dsp/cello.dsp` is
+
+```faust
+process = component("cremona.dsp")[ins = library("cello.lib");];
+```
+
+`dsp/cremona.dsp` has the algorithm, once, and reads what depends on the
+instrument in `ins`: `dsp/violin.lib` or `dsp/cello.lib`, some fifteen
+constants and the table of the body modes. The C++ that faust-rs makes of the
+violin did not change by a byte when its constants moved there.
+
+- **Strings**: C2 G2 D3 A3, a twelfth under the violin, keys 36 to 81 (C2 to
+  A5). The delay lines are twice as long, the strings ring longer and lose
+  their high partials sooner.
+- **Body**: 223 modes. The air mode is at 102 Hz, the three low plate modes at 144, 176
+  and 208 Hz, then a field of modes closer to one another than the violin's,
+  up to 7.5 kHz.
+- **Knobs and player** are the violin's: same names, ranges, defaults and
+  presets, same strokes, vibrato and walks.
+
+**What it is worth.** The frequencies of the low modes follow the orders of
+magnitude of published modal analyses. The levels of the modes, the radiation and the
+losses of the strings are estimates, set by measuring the notes: at the
+default knobs each of the 46 semitones sounds with one slip of the bow per
+period, within 10 cents, at about the level of the violin. No measured cello
+was used, and none was compared with it.
+
+**Its reference.** `scripts/cello_model.mjs` makes the same changes in the text
+of the original's JavaScript model. The result is the cello's reference: the
+Faust program is compared with it sample for sample, as the violin with the
+original (`make parity`, `make web-check`, `make juce-check`). These tests say
+that the two programs are the same cello, not that it sounds like a real one.
+
+**Its pieces.** The page plays the first ten bars of the Prélude of Bach's
+Suite No. 1, and the violin's pieces and studies a twelfth lower, without the
+Preludio. The gestures are those of the recorded violinist.
+
 ## Web page
 
 `make web` compiles `dsp/cremona_web.dsp` to WebAssembly in double
@@ -164,7 +212,14 @@ offers the page the interface of the original's `Violin` (`setParams`,
 (`web/faust-wasm-dsp.js`, the loader of faust-ceezy). The page still
 evaluates the model's script, for its constants.
 
-One thing is added to it, a tab beside the live physics: **Gestures**
+Two things are added to it. The **Violin** and **Cello** tabs
+(`scripts/page/instruments.js`, `.css`) change the model, the keyboard, the
+pieces, the range of the spectrum and the 3D view: a cello has deeper ribs, a
+higher bridge, an endpin and a shorter bow for its size, held on the side of
+the low string. The knobs are the player's and stay. The instrument that is
+left rings out.
+
+The other is a tab beside the live physics: **Gestures**
 (`scripts/page/gestures.js`, `.css`). A piece does not move the knobs: the
 player works around their settings, and the original shows none of it. While
 the tab is open:
@@ -222,8 +277,9 @@ A case passes when the audio stays 60 dB under the reference peak, every
 value of the telemetry within 1e-6 of its own peak, and no event waits. The four
 values of the Gestures tab are compared too, with the variables of the
 original's `control()`.
-**30 / 30 cases pass**: the audio within −148 dB (the float32 buffers of
-both), the telemetry within 6.4e-7 (the original keeps the mode energies in
+**30 / 30 cases pass** for the violin and **30 / 30** for the cello: the audio
+within −147 dB and −145 dB (the float32 buffers of both), the telemetry within
+6.4e-7 and 7.8e-7 (the original keeps the mode energies in
 a Float32Array). The check fails when the string shapes are read one step
 off (19 of 30 cases).
 
@@ -262,9 +318,10 @@ CMake downloads JUCE 8.0.10. The plugins are not installed; pass
 `~/Library/Audio/Plug-Ins`. Built and tested on macOS only; the CMake file
 provides for Windows (WebView2) and Linux, neither of which was tried.
 
-- **The model** is `dsp/cremona_web.dsp`, the program of the page, compiled
-  to C++ by faust-rs in double (`generated/juce/CremonaDsp.h`).
-  `juce/Source/CremonaEngine.h` is its host, the C++ counterpart of
+- **The models** are `dsp/cremona_web.dsp` and `dsp/cello_web.dsp`, the
+  programs of the page, compiled to C++ by faust-rs in double
+  (`generated/juce/CremonaDsp.h`, `CelloDsp.h`).
+  `juce/Source/CremonaEngine.h` is their host, the C++ counterpart of
   `web/cremona-engine.js`: the events of a score on their samples, the
   recorded track, the string shapes. No sound is computed there.
 - **The editor** is the page, `web/index.html`, in a web view:
@@ -273,8 +330,10 @@ provides for Windows (WebView2) and Linux, neither of which was tried.
   messages go to the processor, and at each frame of the display it reads the
   telemetry and the sound played. `juce/page/native-sync.js` replaces what the
   page did itself in a browser, and follows the controls moved by the host.
-- **The host** has twelve parameters: the ten knobs, *Articulation* and
-  *Human player*. They are saved with the session. Its MIDI notes play as those
+- **The host** has thirteen parameters: the ten knobs, *Articulation*,
+  *Human player* and *Instrument*, the tab. They are saved with the session; a
+  session saved before the cello opens on the violin. The plugin has one engine
+  per instrument: the one that is left plays its release, then costs nothing. Its MIDI notes play as those
   of the page's MIDI input do: legato, return to the key still held, velocity
   as the dynamic, CC 1 to *Vibrato depth*, CC 2 and CC 11 to the dynamic. A
   note from the host stops a piece.
@@ -284,17 +343,17 @@ audio stream of the browser, and there is none here), and the MIDI button
 shows the host's input or opens the audio and MIDI settings of the
 standalone application.
 
-**Fidelity** (`make juce-check`): the engine passes the 30 cases of
-`make web-check`, **30 / 30**. It is compiled with `-ffp-contract=off`: when
+**Fidelity** (`make juce-check`): the engine passes the cases of
+`make web-check`, **30 / 30** for each instrument. It is compiled with `-ffp-contract=off`: when
 the compiler fuses `start + t × fs` into one operation, a note of the live
 *Jupiter* starts one sample away from the original's, and the renders part
 there. `make juce-snapshot` plays the processor through MIDI (legato,
-release, pizzicato, controllers, state, 22.05 to 192 kHz), then opens the
-editor and works it through its own buttons, in both directions, with a
-real-time audio thread. `auval` validates the AU.
+release, pizzicato, controllers, state, both instruments at the ends of their
+keyboards, 22.05 to 192 kHz), then opens the editor and works it through its
+own buttons and tabs, in both directions, with a real-time audio thread. `auval` validates the AU.
 
 **Cost**: 21× to 24× real time at 48 kHz for a held note, telemetry
-included (Apple M5, one core).
+included, 19× to 21× for the cello (Apple M5, one core).
 
 ## Validation
 
@@ -314,6 +373,8 @@ a six-second note (the bow reaches its end), tremolo, pizzicato (single,
 runs, then bowed, plucked while the violin rests), velocities, an expression change, the four playing
 styles, every knob at each bound, knobs moved during a note, the reverb
 switched on and off, and legato and pizzicato at 44.1, 96 and 192 kHz.
+The cello passes the same cases a twelfth lower against its own reference:
+**66 / 66, the worst difference −208.5 dB, the median −236.4 dB**.
 
 The parity test found two bugs of the first version: Faust turns `fs / 48000`
 into `fs × (1/48000)`, 0.99999…, so the hall's first line was 1558 samples
@@ -331,7 +392,11 @@ four cases of `make parity` cover it.
 **Robustness** (`make check-robust`, faustcheck 0.4, `faustcheck.json`):
 `extremes` (56 renders), `jumps` (28), `reinit` (3), `long` (2 min at
 192 kHz), `sr` (44.1, 96, 192 kHz) and `precision` (single against double,
-44.1 to 192 kHz) all pass, with no accepted deviation. `precision` found one
+44.1 to 192 kHz) all pass for both instruments, with no accepted deviation.
+`sr` renders 12 seconds: over 2, the slow random walks of the player, which
+draw other values at each rate, moved the level of the cello by 1.05 dB between
+44.1 and 96 kHz, over the limit of 1 dB (the violin was at 0.9). Over twelve
+seeds the mean level is the same at every rate within about 0.1 dB. `precision` found one
 problem, fixed: the body's resonators in the original's direct form
 (`y = b·d + a1·y1 + a2·y2`, `a1` close to 2) move their poles when the
 coefficients are rounded to float, and the low modes feed the bridge back,
@@ -360,6 +425,7 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Body resonators | direct form | the same filter with small coefficients, for single precision (above) |
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
+| Cello | none | the same program with other constants (*The cello*, above), in a tab of the page and of the plugin |
 | *Gestures* tab | none | the curves of what the player makes of five knobs, and the knobs that move with them (web page and plugin) |
 | Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe, 21× to 24× in the plugin |
 | Compiler | | faust-rs only (`ondemand`) |

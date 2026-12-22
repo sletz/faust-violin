@@ -6,6 +6,10 @@ PYTHON ?= python3
 NODE ?= node
 PORT ?= 8090
 
+# dsp/<name>.dsp, dsp/<name>_web.dsp and dsp/<name>_tables.lib; cremona is the violin
+INSTRUMENTS = cremona cello
+MODEL = dsp/cremona.dsp dsp/violin.lib dsp/cremona_tables.lib
+
 .PHONY: help check parity tables presets web web-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
@@ -13,7 +17,7 @@ help:
 	  'Cremona — Faust port of georgi/violin, a physically modelled solo violin' \
 	  '' \
 	  '  make check        Compile dsp/ with faust-rs, compare the knobs with the page, tables, presets and web page up to date' \
-	  '  make parity       Faust (faustprobe, double) vs the original model run in Node, 66 cases within -60 dB' \
+	  '  make parity       Faust (faustprobe, double) vs the original model run in Node, 66 cases per instrument within -60 dB' \
 	  '  make check-robust check-extremes, check-jumps, check-reinit, check-long, check-sr and check-precision (faustcheck, faustcheck.json)' \
 	  '  make check-extremes  controls at their bounds, all and one by one, 44.1 and 192 kHz' \
 	  '  make check-jumps     controls jumping between their bounds during the render, all and one by one' \
@@ -21,17 +25,17 @@ help:
 	  '  make check-long      2 min at 192 kHz, -single against -double: subnormals, growth, drift' \
 	  '  make check-sr        the same sound at 44.1, 96 and 192 kHz: spectrum, level, onset, decay' \
 	  '  make check-precision -single against -double, 44.1 to 192 kHz: non-finite, level gap' \
-	  '  make tables       Rewrite dsp/cremona_tables.lib (body modes, evenness) from reference/index.html' \
+	  '  make tables       Rewrite dsp/*_tables.lib (body modes, evenness of each instrument) from reference/index.html' \
 	  '  make presets      Rewrite presets/presets.json (the playing styles) from reference/index.html' \
-	  '  make web          Build the web page: web/dsp/cremona.wasm (dsp/cremona_web.dsp) and web/index.html' \
-	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 30 cases' \
+	  '  make web          Build the web page: web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html' \
+	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 30 cases per instrument' \
 	  '  make web-serve    Serve the project on http://127.0.0.1:$(PORT)/web/ (AudioWorklet, Web MIDI)' \
 	  '  make pages        Rebuild web/ and commit it to the gh-pages branch (push it with git push origin gh-pages)' \
 	  '  make juce         Build the AU / VST3 / standalone plugin (JUCE_DIR=~/JUCE, or CMake downloads JUCE)' \
 	  '  make juce-run     Build and open the standalone application' \
 	  '  make juce-check   The plugin engine (C++, juce/Source/CremonaEngine.h) vs the original model, the cases of web-check' \
 	  '  make juce-snapshot  Check the plugin and its page, with a picture of it in test-results/juce' \
-	  '  make cpp          Export the instrument to generated/cremona.cpp (C++, faust-rs)' \
+	  '  make cpp          Export the instruments to generated/ (C++, faust-rs)' \
 	  '  make clean        Remove generated/ and test-results/' \
 	  '' \
 	  'Variables: FAUSTRS=$(FAUSTRS) FAUSTPROBE=$(FAUSTPROBE) PYTHON=$(PYTHON) NODE=$(NODE)' \
@@ -39,10 +43,10 @@ help:
 	  '  and a faust-rs faustprobe of December 2026 or later (FAUSTCHECK_ARGS="--faustprobe PATH")'
 
 check:
-	"$(FAUSTRS)" dsp/cremona.dsp -o /dev/null
-	"$(FAUSTRS)" -single dsp/cremona.dsp -o /dev/null
-	"$(FAUSTRS)" dsp/cremona_web.dsp -o /dev/null
-	"$(FAUSTPROBE)" --double --in zero --quiet --sr 16000 -n 48000 --at 2400 gate=1 dsp/cremona.dsp
+	for i in $(INSTRUMENTS); do \
+	  "$(FAUSTRS)" dsp/$$i.dsp -o /dev/null && "$(FAUSTRS)" -single dsp/$$i.dsp -o /dev/null && \
+	  "$(FAUSTRS)" dsp/$${i}_web.dsp -o /dev/null && \
+	  "$(FAUSTPROBE)" --double --in zero --quiet --sr 16000 -n 48000 --at 2400 gate=1 dsp/$$i.dsp || exit 1; done
 	FAUSTPROBE="$(FAUSTPROBE)" "$(NODE)" scripts/check_params.mjs
 	"$(NODE)" scripts/gen_tables.mjs --check
 	"$(NODE)" scripts/gen_presets.mjs --check
@@ -50,7 +54,8 @@ check:
 
 parity:
 	mkdir -p test-results
-	FAUSTPROBE="$(FAUSTPROBE)" NODE="$(NODE)" $(PYTHON) tests/parity.py --json test-results/parity.json
+	FAUSTPROBE="$(FAUSTPROBE)" NODE="$(NODE)" $(PYTHON) tests/parity.py --instrument violin --json test-results/parity.json
+	FAUSTPROBE="$(FAUSTPROBE)" NODE="$(NODE)" $(PYTHON) tests/parity.py --instrument cello --json test-results/parity-cello.json
 
 tables:
 	"$(NODE)" scripts/gen_tables.mjs
@@ -59,18 +64,20 @@ presets:
 	"$(NODE)" scripts/gen_presets.mjs
 
 # The web page: the original page, with the Faust port in its AudioWorklet.
-web: web/dsp/cremona.wasm
+web: $(INSTRUMENTS:%=web/dsp/%.wasm)
 	"$(NODE)" scripts/gen_web.mjs
 
-web/dsp/cremona.wasm: dsp/cremona.dsp dsp/cremona_web.dsp dsp/cremona_tables.lib
+web/dsp/%.wasm: dsp/%_web.dsp $(MODEL)
 	mkdir -p web/dsp
-	"$(FAUSTRS)" -lang wasm -double --timeout 0 dsp/cremona_web.dsp -o $@
+	"$(FAUSTRS)" -lang wasm -double --timeout 0 $< -o $@
+
+web/dsp/cello.wasm generated/juce/CelloDsp.h: dsp/cello.lib dsp/cello_tables.lib
 
 web-check: web
 	mkdir -p test-results
 	"$(NODE)" tests/web_check.mjs --json test-results/web-check.json
 
-# The JUCE plugin: the C++ of dsp/cremona_web.dsp (double) and the web page
+# The JUCE plugin: the C++ of dsp/*_web.dsp (double) and the web page
 # with its native bridge (juce/page) go to generated/juce, juce/ builds them.
 FAUST ?= faust
 FAUST_ARCH_DIR ?= $(shell "$(FAUST)" --archdir 2>/dev/null || echo /usr/local/share/faust)
@@ -78,11 +85,15 @@ FAUST_INC_DIR ?= $(shell "$(FAUST)" --includedir 2>/dev/null || echo /usr/local/
 JUCE_BUILD = juce/build
 JUCE_CONFIGURE = cmake -S juce -B $(JUCE_BUILD) -DCMAKE_BUILD_TYPE=Release $(if $(JUCE_DIR),-DJUCE_DIR="$(JUCE_DIR)")
 
-juce-export: generated/juce/CremonaDsp.h generated/juce/index.html
+JUCE_DSP = generated/juce/CremonaDsp.h generated/juce/CelloDsp.h
 
-generated/juce/CremonaDsp.h: dsp/cremona.dsp dsp/cremona_web.dsp dsp/cremona_tables.lib juce/arch/faust-class.cpp
+juce-export: $(JUCE_DSP) generated/juce/index.html
+
+generated/juce/CremonaDsp.h: dsp/cremona_web.dsp
+generated/juce/CelloDsp.h: dsp/cello_web.dsp
+$(JUCE_DSP): $(MODEL) juce/arch/faust-class.cpp
 	mkdir -p generated/juce
-	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn CremonaDsp dsp/cremona_web.dsp -o $@
+	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn $(basename $(@F)) $(filter %_web.dsp,$^) -o $@
 
 generated/juce/index.html: web/index.html scripts/gen_juce.mjs juce/page/native-audio.js juce/page/native-sync.js
 	mkdir -p generated/juce
@@ -95,7 +106,7 @@ juce: juce-export
 juce-run: juce
 	open "$(JUCE_BUILD)/Cremona_artefacts/Release/Standalone/Faust Cremona.app"
 
-generated/engine-render: juce/tools/EngineRender.cpp juce/Source/CremonaEngine.h generated/juce/CremonaDsp.h
+generated/engine-render: juce/tools/EngineRender.cpp juce/Source/CremonaEngine.h $(JUCE_DSP)
 	$(CXX) -std=c++17 -O3 -ffp-contract=off -Wall -Wno-unused-variable -Wno-unused-but-set-variable -I generated/juce -I juce/Source $< -o $@
 
 juce-check: generated/engine-render
@@ -118,7 +129,7 @@ pages:
 
 cpp:
 	mkdir -p generated
-	"$(FAUSTRS)" -lang cpp dsp/cremona.dsp -o generated/cremona.cpp
+	for i in $(INSTRUMENTS); do "$(FAUSTRS)" -lang cpp dsp/$$i.dsp -o generated/$$i.cpp || exit 1; done
 
 # The port checked as a Faust program by faustcheck (faustcheck.json; the
 # accepted deviations, each with its reason, in tests/*-baseline.json).

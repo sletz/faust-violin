@@ -13,7 +13,7 @@ namespace cremona { class Engine; struct Score; }
 class CremonaProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
-    static constexpr int NUM_KNOBS = 11, TEL = 40 + 4 * 48, HEADER = 32;   // the ten knobs and Human player; Violin.telemetry
+    static constexpr int NUM_KNOBS = 11, TEL = 40 + 4 * 48, HEADER = 40;   // the ten knobs and Human player; Violin.telemetry
     CremonaProcessor();
     ~CremonaProcessor() override;
 
@@ -24,11 +24,12 @@ public:
     void setHand (bool on) { handMode = on; }
     void setKnob (int i, double v);          // the value of the page, as its own setParam
     void setArticulation (int i);
+    void setInstrument (int i);              // the tab of the page
     static std::shared_ptr<cremona::Score> makeScore (const juce::var& message);
     // Violin.render of a piece, as the page's Export WAV: 24-bit stereo, a 20 ms fade at the end
-    static bool renderWav (std::shared_ptr<cremona::Score>, const std::array<double, NUM_KNOBS>& knobs, double sampleRate,
+    static bool renderWav (int instrument, std::shared_ptr<cremona::Score>, const std::array<double, NUM_KNOBS>& knobs, double sampleRate,
                            double seconds, const juce::File&);
-    // live.bin: HEADER floats (telemetry frames, samples, sample rate, knobs, articulation, keys held by MIDI),
+    // live.bin: HEADER floats (telemetry frames, samples, sample rate, knobs, articulation, keys held by MIDI, instrument),
     // then the frames of telemetry and the sound since the last call
     std::vector<std::byte> live();
     std::atomic<int> editors { 0 };
@@ -54,10 +55,11 @@ public:
     void setStateInformation (const void*, int) override;
 
 private:
-    struct Command { int type; std::array<double, 6> a {}; std::shared_ptr<cremona::Score> score; };
+    struct Command { int type; std::array<double, 6> a {}; std::shared_ptr<cremona::Score> score; int instrument = 0; };
     void post (Command);
     void timerCallback() override;
     // the audio thread
+    void takeInstrument();
     void takeCommands();
     void takeParameters();
     void midi (const juce::MidiMessage&);
@@ -67,9 +69,12 @@ private:
 
     std::array<juce::AudioParameterFloat*, 10> knobs {};
     juce::AudioParameterBool* human;
-    juce::AudioParameterChoice* articulation;
+    juce::AudioParameterChoice *articulation, *instrument;
 
-    std::unique_ptr<cremona::Engine> engine;
+    // one engine per instrument: the one being played, and those left while they ring out
+    std::vector<std::unique_ptr<cremona::Engine>> engines;
+    cremona::Engine* engine = nullptr;
+    int playing = 0;                         // the index of engine
     std::array<float, 12> taken {};          // the values of the parameters last given to the engine
     int artic = 0, wait = 0, period = 800;
     std::array<int, 16> held {}; int numHeld = 0;

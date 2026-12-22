@@ -11,20 +11,47 @@
 // values of the telemetry (TEL.player: what the player makes of the knobs, for
 // the Gestures of the page): they are read here from the variables of its
 // control(), and compared like the others.
+// --instrument cello runs them on the cello: dsp/cello_web.dsp against the model as
+// scripts/cello_model.mjs changes it, the live cases a twelfth lower, the pieces of
+// the cello. Without it, both, the cases shared between four processes (--jobs N;
+// --part K/N is the share of one of them).
 // --engine PROGRAM runs the same cases with the C++ engine of the JUCE plugin
 // (make juce-check: generated/engine-render, juce/Source/CremonaEngine.h).
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { source, performance as P, CONTROLS } from "./cremona.mjs";
+import { INSTRUMENTS, CONTROLS } from "./cremona.mjs";
 import { CremonaEngine, TEL, EV } from "../web/cremona-engine.js";
 import { NativeEngine } from "./native_engine.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const native = process.argv.includes("--engine") ? process.argv[process.argv.indexOf("--engine") + 1] : null;
+const option = (name, otherwise) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : otherwise;
+if (!process.argv.includes("--part")) {
+  // this file once per instrument and part, a few at a time
+  const jobs = +option("--jobs", 4), wanted = option("--instrument", null), queue = [];
+  for (const name of wanted ? [wanted] : Object.keys(INSTRUMENTS)) for (let k = 1; k <= 4; k++) queue.push([name, `${k}/4`]);
+  const all = []; let failed = 0;
+  const worker = async () => {
+    for (let job; (job = queue.shift());) {
+      const file = join(tmpdir(), `web-check-${process.pid}-${job[0]}-${job[1][0]}.json`), args = [process.argv[1], "--instrument", job[0], "--part", job[1], "--json", file];
+      if (option("--engine", null)) args.push("--engine", option("--engine", null));
+      const code = await new Promise(done => spawn(process.execPath, args, { stdio: "inherit" }).on("close", done));
+      if (code) failed++;
+      try { all.push(...JSON.parse(readFileSync(file, "utf8"))); rmSync(file); } catch { failed++; }   // it stopped before its end
+    }
+  };
+  await Promise.all(Array.from({ length: jobs }, worker));
+  for (const name of Object.keys(INSTRUMENTS)) { const mine = all.filter(r => r.instrument === name); if (mine.length) console.log(`${name}: ${mine.filter(r => r.ok).length} / ${mine.length} cases agree; worst audio ${Math.max(...mine.map(r => r.diffDb ?? -Infinity)).toFixed(1)} dB, telemetry ${Math.max(...mine.map(r => r.telemetry ?? 0)).toExponential(1)}`); }
+  if (option("--json", null)) { mkdirSync(dirname(option("--json")), { recursive: true }); writeFileSync(option("--json"), JSON.stringify(all, null, 1)); }
+  process.exit(failed ? 1 : 0);
+}
+const native = option("--engine", null), instrument = option("--instrument", "violin"), wasm = instrument === "cello" ? "cello" : "cremona";
+const { source, performance: P } = INSTRUMENTS[instrument], SHIFT = instrument === "cello" ? -19 : 0;
 const compiled = native ? null : {
-  module: new WebAssembly.Module(readFileSync(join(ROOT, "web/dsp/cremona.wasm"))),
-  json: JSON.parse(readFileSync(join(ROOT, "web/dsp/cremona.json"), "utf8")),
+  module: new WebAssembly.Module(readFileSync(join(ROOT, `web/dsp/${wasm}.wasm`))),
+  json: JSON.parse(readFileSync(join(ROOT, `web/dsp/${wasm}.json`), "utf8")),
 };
 // The original model, whose telemetry also gives TEL.player
 const watched = [
@@ -50,10 +77,12 @@ const LIVE = {
   "hand-bowing": [...Array.from({ length: 150 }, (_, k) => at(.1 + k / 60, [EV.HAND, .4 * Math.sin(k / 9), .03 + .2 * (k % 40) / 40, .3 + .5 * Math.cos(k / 13) ** 2, 1])),
     at(.6, [EV.FINGER, 66, 0, .03]), at(1.4, [EV.FINGER, 0, 0, .03]), at(2.7, [EV.HAND, 0, .11, .5, 0])],
 };
+// the keys follow the open strings
+for (const live of Object.values(LIVE)) for (const { fire } of live) for (const e of fire) if ([EV.NOTE, EV.PLUCK, EV.FINGER].includes(e[0]) && e[1]) e[1] += SHIFT;
 const KNOBS = { s: 1.0, params: [70, 82, 8, 6.5, 30, 82, 42, 18, 12, 75, 100] };
 
 function run(name, sr, { live = [], params = DEFAULT, piece, delay, seconds, stopAt, knobsAt }) {
-  const ref = new model.Violin(sr), web = native ? new NativeEngine(native, sr) : new CremonaEngine(compiled, sr, B);
+  const ref = new model.Violin(sr), web = native ? new NativeEngine(native, sr, instrument) : new CremonaEngine(compiled, sr, B);
   ref.setParams(params, true); web.setParams(params);
   let msgs = live.slice(), loaded = !piece;
   const tel = !piece || delay !== 0, period = Math.round(sr / 60);
@@ -98,7 +127,7 @@ function run(name, sr, { live = [], params = DEFAULT, piece, delay, seconds, sto
   const db = peak > 0 ? 20 * Math.log10(diff / peak) : (diff > 0 ? Infinity : -Infinity);
   const field = Object.entries(TEL).filter(([, v]) => v <= tAt).sort((x, y) => y[1] - x[1])[0]?.[0];
   const ok = (db < -60 || diff === 0) && tWorst <= 1e-6 && web.overflow === 0;
-  return { name, sr, seconds: frames / sr, peak, diffDb: db, telemetry: tel ? tWorst : null, telemetryField: tWorst ? `${field}[${tAt - TEL[field]}]` : null, overflow: web.overflow, ok };
+  return { instrument, name, sr, seconds: frames / sr, peak, diffDb: db, telemetry: tel ? tWorst : null, telemetryField: tWorst ? `${field}[${tAt - TEL[field]}]` : null, overflow: web.overflow, ok };
 }
 
 const cases = [];
@@ -114,14 +143,15 @@ const p0 = P.PIECES.find(p => p.id === "jupiter") ?? P.PIECES[0];
 cases.push(() => run(`play ${p0.id}, stopped`, 48000, { piece: p0, delay: .06, seconds: 6, stopAt: 3.2 }));
 cases.push(() => run(`wav ${p0.id} 44.1 kHz`, 44100, { piece: p0, delay: 0 }));
 
-const results = [];
+const results = [], [part, parts] = option("--part", "1/1").split("/").map(Number);
+const mine = cases.filter((_, i) => i % parts === part - 1);
 let bad = 0;
-for (const c of cases) {
+for (const c of mine) {
   const r = c(); results.push(r); if (!r.ok) bad++;
   const tel = r.telemetry === null ? "" : `  telemetry ${r.telemetry.toExponential(1)}${r.telemetryField ? " (" + r.telemetryField + ")" : ""}`;
-  console.log(`${r.ok ? "ok  " : "FAIL"} ${r.name.padEnd(34)} ${String(r.sr).padStart(6)} Hz ${r.seconds.toFixed(1).padStart(5)} s  peak ${r.peak.toFixed(3)}  max diff ${r.diffDb.toFixed(1)} dB${tel}${r.overflow ? "  deferred " + r.overflow : ""}`);
+  console.log(`${r.ok ? "ok  " : "FAIL"} ${instrument.padEnd(6)} ${r.name.padEnd(34)} ${String(r.sr).padStart(6)} Hz ${r.seconds.toFixed(1).padStart(5)} s  peak ${r.peak.toFixed(3)}  max diff ${r.diffDb.toFixed(1)} dB${tel}${r.overflow ? "  deferred " + r.overflow : ""}`);
 }
-console.log(`${cases.length - bad} / ${cases.length} cases agree with the original page's model`);
-const out = process.argv[process.argv.indexOf("--json") + 1];
-if (process.argv.includes("--json")) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, JSON.stringify(results, null, 1)); }
+console.log(`${mine.length - bad} / ${mine.length} cases agree with ${instrument === "cello" ? "the model of the cello" : "the original page's model"}${parts > 1 ? `, part ${part} of ${parts}` : ""}`);
+const out = option("--json", null);
+if (out) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, JSON.stringify(results, null, 1)); }
 process.exit(bad ? 1 : 0);

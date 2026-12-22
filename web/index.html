@@ -119,13 +119,20 @@ body.recording #rec { background: oklch(.55 .19 27); border-color: oklch(.55 .19
 .knob.moving u { display: block; }
 @media (max-height: 830px) { #physics:not(.gestures) figure:nth-of-type(3) { display: none; } }
 @media (max-height: 740px) { #physics:not(.gestures) figure:nth-of-type(4) { display: none; } }
+/* The Violin and Cello tabs (scripts/page/instruments.css) */
+h1 { margin-right: 14px; white-space: nowrap; }
+#instruments { margin-right: auto; }
+#instruments button { padding: 2px 14px; font: 400 18px/1.35 var(--serif); }
+@media (max-width: 1280px) { h1 { margin-right: 6px; font-size: 23px; } h1 span { display: none; } #instruments button { padding: 2px 9px; } }
+@media (max-width: 1180px) { header { gap: 5px; } header .btn { padding: 7px; } header .btn, header #camera button { font-size: 12px; } header #camera button { padding: 5px; } #instruments button { padding: 2px 7px; font-size: 16px; } h1 { font-size: 20px; } }
 </style>
 </head>
 <body>
 <canvas id="stage" aria-label="Violin. Drag to turn the camera."></canvas>
 <div class="scrim fade"></div>
 <header class="fade">
-  <h1 title="The model runs in Faust: dsp/cremona_web.dsp, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a></h1>
+  <h1 title="The model runs in Faust: dsp/cremona_web.dsp and dsp/cello_web.dsp, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a></h1>
+  <div class="seg" id="instruments" role="group" aria-label="Instrument"></div>
   <div class="seg" id="camera" role="group" aria-label="Camera"></div>
   <button class="btn" id="vib" aria-pressed="false" title="Show the vibration modes of the top plate">Body vibration</button>
   <button class="btn" id="hand" aria-pressed="false" title="Drag the bow across the strings with the mouse">Bow by hand</button>
@@ -706,7 +713,8 @@ VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV` };
 //   (.12,-)   hold and change only the dynamic: "-:8"
 // ═══════════════════════════════════════════════════════════════════════════
 const STEP = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
-const midiOf = s => { const m = /^([a-g])([#b]?)(\d)$/.exec(s); return 12 * (+m[3] + 1) + STEP[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
+let shift = 0; // of the piece being performed, in semitones
+const midiOf = s => { const m = /^([a-g])([#b]?)(\d)$/.exec(s); return 12 * (+m[3] + 1) + STEP[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + shift; };
 
 function placeChord(notes) { // lowest-to-highest notes on neighbouring strings
   for (let s = 4 - notes.length; s >= 0; s--) if (notes.every((m, i) => m >= OPEN[s + i])) return s;
@@ -736,6 +744,7 @@ function phrase(piece) {
   return N;
 }
 function perform(piece) {
+  shift = piece.shift ?? 0;
   if (piece.take) return reenact();
   const ev = [], add = (t, type, a = 0, b = 0, c = 0, d = -1, e = 0) => ev.push([Math.max(0, t), type, a, b, c, d, e]);
   const human = piece.human ?? 1, plan = phrase(piece), line = []; let k = 0, h = [...piece.id].reduce((a, c) => a * 3 + c.charCodeAt(0), 0) % 60; // k counts the timed tokens, h walks through the timing of the player
@@ -799,8 +808,8 @@ const player = (() => {
 // The recorded piece: every curve goes to the model as it was measured
 function reenact() {
   const { n, notes } = player, end = TAKE.stop + 1.5, track = new Float32Array((n + 8) * TRACK), ev = [0, EV.DYN, 1, 0, 0, 0, 0];
-  let i = 0; for (let k = 0; k < n + 8; k++) { const j = Math.min(n - 1, k); while (i < notes.length - 1 && k >= notes[i + 1].at) i++; track.set([notes[i].midi + player.centre[j], player.vibrato[j], player.extent[j], player.speed[j], player.contact[j], player.force[j]], k * TRACK); }
-  for (const q of notes) ev.push(Math.max(0, q.at / 100 - .012), EV.NOTE, q.midi, q.slur, q.slur ? .03 : .016, q.string, 0);
+  let i = 0; for (let k = 0; k < n + 8; k++) { const j = Math.min(n - 1, k); while (i < notes.length - 1 && k >= notes[i + 1].at) i++; track.set([notes[i].midi + shift + player.centre[j], player.vibrato[j], player.extent[j], player.speed[j], player.contact[j], player.force[j]], k * TRACK); }
+  for (const q of notes) ev.push(Math.max(0, q.at / 100 - .012), EV.NOTE, q.midi + shift, q.slur, q.slur ? .03 : .016, q.string, 0);
   ev.push(TAKE.stop - .05, EV.LIFT, .16, 0, 0, 0, 0, end, EV.END, 0, 0, 0, 0, 0);
   return { events: Float64Array.from(ev), seconds: end, track };
 }
@@ -810,7 +819,7 @@ function borrow(track, line, amount) {
   line.forEach((q, i) => {
     const s = Math.round(q.at * 100), len = Math.round(q.len * 100), e = Math.min(track.length / TRACK, s + len); if (len < 3) return;
     let best = null, low = 1e9;
-    for (const d of notes) { const c = Math.abs(Math.log(len / d.len)) + (d.slur !== q.slur ? .35 : 0) + .02 * Math.abs(d.midi - q.midi) + 1.2 * Math.exp((used.get(d) ?? -99) - i) ** .3 - (len > 45 ? .035 * Math.min(18, d.vibrato) : 0); if (c < low) { low = c; best = d; } }
+    for (const d of notes) { const c = Math.abs(Math.log(len / d.len)) + (d.slur !== q.slur ? .35 : 0) + .02 * Math.abs(d.midi + OPEN[0] - 55 - q.midi) + 1.2 * Math.exp((used.get(d) ?? -99) - i) ** .3 - (len > 45 ? .035 * Math.min(18, d.vibrato) : 0); if (c < low) { low = c; best = d; } }
     used.set(best, i); const d = best, last = d.len - 5, turn = d.len * .35 | 0, span = last - turn, quick = clamp((len - 12) / 25, 0, 1); let mean = 0;
     for (let k = 9; k < d.len - 8; k++) mean += Math.log(player.speed[d.at + k]); mean /= Math.max(1, d.len - 17);
     for (let k = s; k < e; k++) {
@@ -868,6 +877,21 @@ const PIECES = [
       ${'a5 e5 c5 a4 g#5 e5 b4 g#4 g5 d5 a4 f4 e5 c5 a4 e4'.split(' ').map((n, i) => `!${i % 4 ? 1 : 1.3} ${n}:.58'`).join(' ')}
       !1.1 e5:3 !1.5 e6:6~^ !1.3 d6:1.4~ !1.2 c6~ !1.1 b5~ !.95 a5:4~ !.9 g#5:1.2 b5~ !.75 e5:2.6~^ !1 a4+e5:4/1 !.15 -:7` },
 ];
+// ── The pieces of the cello (scripts/page/cello_pieces.js) ──
+// The violin's go down a twelfth: each string of the cello then plays what the violin's string plays, chords included.
+const TWELFTH = -19, onCello = (id, by, more = {}) => { const p = PIECES.find(p => p.id === id); return { ...p, shift: TWELFTH, ...(by && { note: `${p.note} ${by}` }), ...more }; };
+const CELLO_PIECES = [
+  // Pitches and slurs of the ten bars checked against the Mutopia Project edition
+  { id: 'prelude', group: 'Repertoire', title: 'Prélude', by: 'J. S. Bach', note: 'Suite No. 1 for cello solo, the first ten bars and a closing chord.', bpm: 66, phrase: 32, start: .8, lead: .2, vib: .35, release: .4,
+    score: `${rep('!1 g2:1 !.85 d3~ b3~ a3 b3 d3 b3 d3', 2)} | ${rep('!1 g2 !.87 e3~ c4~ b3 c4 e3 c4 e3', 2)} | ${rep('!1.05 g2 !.9 f#3~ c4~ b3 c4 f#3 c4 f#3', 2)}
+      | !1 g2 !.87 g3~ b3~ a3 b3 g3 b3 g3 !1 g2 !.87 g3~ b3~ a3 b3 g3 b3 f#3 | !1 g2 !.87 e3~ b3~ a3 b3 g3 f#3 g3 e3 g3 f#3 g3 b2 d3 c#3 b2
+      | ${rep('!1.05 c#3 !.92 g3~ a3~ g3 a3 g3 a3 g3', 2)} | !1.1 f#3 !1 a3~ d4~ c#4 d4 a3 g3 a3 f#3 a3 g3 a3 d3 f#3 e3 d3
+      | ${rep('!1.05 e2 !.9 b2~ g3~ f#3 g3 b2 g3 b2', 2)} | !1.05 e2 !.95 c#3~ d3~ e3 d3 c#3 b2 a2 g3 f#3~ e3~ d4 c#4 b3 a3 g3
+      | =62 !1.05 f#3 e3~ d3~ d4 a3 d4 f#3 a3 =54 !.95 d3 e3~ f#3~ a3 =46 g3 f#3 e3 d3 | !1.15 g2+b3+g4:12` },
+  onCello('jupiter', 'Here a twelfth lower.'), onCello('chaconne', 'Here in G minor.'), onCello('caprice', 'Here in D minor.'), onCello('summer', 'Here in C minor.'),
+  onCello('open', '', { note: 'C2, G2, D3 and A3, with one bow stroke each.' }), onCello('crescendo', '', { note: 'One D3, from pianissimo to fortissimo and back.' }),
+  onCello('legato'), onCello('staccato'), onCello('solo'),
+];
 const pieceById = id => PIECES.find(p => p.id === id);
 </script>
 <script>
@@ -875,8 +899,9 @@ const pieceById = id => PIECES.find(p => p.id === id);
 // STAGE. WebGL2 scene without libraries or image files. Unit: 100 mm.
 // x runs along the strings (bridge = 0, scroll = negative), y points out of the top plate, z runs across (G string = positive).
 // ═══════════════════════════════════════════════════════════════════════════
-const Stage = (() => {
+const makeStage = cello => {
   const L = 3.28, R_BR = .41, R_FB = .42, HAIR = 6.5, BODY = 356, HALF = 108;
+  const SIZE = cello ? 2.12 : 1, BACK = cello ? -.6 : -.345, TOP = cello ? .544 : .478, BOW = cello ? [.6, .455] : [1, 1]; // real size over drawn size, back plate, strings at the bridge, bow (section, length)
   const V = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
     cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm: a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; } };
   const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
@@ -930,10 +955,10 @@ const Stage = (() => {
     lathe(o, axis, side, prof, squash = 1) { const up = V.cross(axis, side); return this.grid(prof.length - 1, 20, (u, v) => { const [t, r] = prof[Math.round(u * (prof.length - 1))], a = v * TAU, k = [Math.cos(a) * r * squash, Math.sin(a) * r]; return V.add(V.add(V.add(o, axis, t), side, k[0]), up, k[1]); }, { wrap: true }); }
   }
   const MAT = { TOP: 1, MAPLE: 2, EBONY: 3, METAL: 4, BRIDGE: 5, FLOOR: 6, HAIR: 7, STICK: 8, GLOW: 9, SILK: 10, PEARL: 11, STRING: 12 };
-  const boardY = x => -.07 + (x + L) * .151, boardW = x => lerp(.122, .212, sat((x + L) / 2.7));
+  const boardY = x => -.07 + (x + L) * (cello ? .171 : .151), boardW = x => lerp(.122, .212, sat((x + L) / 2.7));
   const zBridge = [.17, .057, -.057, -.17], zNut = [.082, .027, -.027, -.082];
   const crown = (z, R) => R - Math.sqrt(R * R - z * z);
-  const stringAt = (i, x) => { const t = (x + L) / L; return [x, lerp(-.062 - crown(zNut[i], R_FB), .478 - crown(zBridge[i], R_BR), t), lerp(zNut[i], zBridge[i], t)]; };
+  const stringAt = (i, x) => { const t = (x + L) / L; return [x, lerp(-.062 - crown(zNut[i], R_FB), TOP - crown(zBridge[i], R_BR), t), lerp(zNut[i], zBridge[i], t)]; };
 
   function buildViolin() {
     const parts = [], part = (mat, f) => { const m = new Mesh(); f(m); parts.push({ mat, mesh: m }); };
@@ -944,9 +969,9 @@ const Stage = (() => {
     const rim = (m, inset, prof) => m.grid(nl, prof.length - 1, (u, v) => { const i = Math.round(u * nl) % nl, p = loop[i], n = normal(i), q = prof[Math.round(v * (prof.length - 1))]; return [X(p[0] + n[0] * (q[0] - inset)), q[1] / 100, (p[1] + n[1] * (q[0] - inset)) / 100, u * 11.6, v]; });
     const round = (y, h) => Array.from({ length: 7 }, (_, i) => { const a = Math.PI * (i / 6 - .5); return [Math.cos(a) * 1.9, y - Math.sin(a) * h]; });
     part(MAT.TOP, m => plate(m, 0, 1));
-    part(MAT.MAPLE, m => { plate(m, -.345, -1); rim(m, 1, round(-2, 2.1)); rim(m, 1, round(-32.5, 2.1)); rim(m, 3.6, [[0, -3], [0, -31.5]]);
+    part(MAT.MAPLE, m => { plate(m, BACK, -1); rim(m, 1, round(-2, 2.1)); rim(m, 1, round(BACK * 100 + 2, 2.1)); rim(m, 3.6, [[0, -3], [0, BACK * 100 + 3]]);
       // Neck, heel, pegbox and scroll
-      const st = []; for (let i = 0; i <= 26; i++) { const x = lerp(-L - .02, -1.9, i / 26), heel = smooth(-2.22, -1.95, x), w = boardW(x) - .006, d = lerp(.115, .135, i / 26) + heel * .2, y = boardY(x) - .055; st.push(Array.from({ length: 18 }, (_, k) => { const a = Math.PI * k / 17; return [x - heel * Math.sin(a) * .05, y - Math.pow(Math.sin(a), .8) * d, Math.cos(a) * w]; })); }
+      const st = []; for (let i = 0; i <= 26; i++) { const x = lerp(-L - .02, -1.9, i / 26), heel = smooth(-2.22, -1.95, x), w = boardW(x) - .006, d = lerp(.115, .135, i / 26) + heel * (cello ? .5 : .2), y = boardY(x) - .055; st.push(Array.from({ length: 18 }, (_, k) => { const a = Math.PI * k / 17; return [x - heel * Math.sin(a) * .05, y - Math.pow(Math.sin(a), .8) * d, Math.cos(a) * w]; })); }
       m.loft(st);
       const axis = x => -.13 - (-L - x) * .3, box = [];
       for (let i = 0; i <= 16; i++) { const t = i / 16, x = lerp(-L + .03, -3.98, t), w = lerp(.118, .072, t), h = lerp(.075, .055, t), y = axis(x), wall = .027, up = y + h, fl = y - h * .45; box.push([[x, up, w], [x, y - h * .7, w], [x, y - h * 1.25, w * .72], [x, y - h * 1.45, 0], [x, y - h * 1.25, -w * .72], [x, y - h * .7, -w], [x, up, -w], [x, up, -w + wall], [x, fl, -w + wall + .006], [x, fl, w - wall - .006], [x, up, w - wall]]); }
@@ -958,19 +983,20 @@ const Stage = (() => {
       const st = []; for (let i = 0; i <= 30; i++) { const x = lerp(-L + .012, -.58, i / 30), w = boardW(x), y = boardY(x), s = []; for (let k = 0; k <= 14; k++) { const z = w * (1 - k / 7); s.push([x, y - crown(z, R_FB), z]); } s.push([x, y - .06 - crown(w, R_FB), -w * .97], [x, y - .06 - crown(w, R_FB), w * .97]); st.push(s); }
       m.loft(st);
       const tp = []; for (let i = 0; i <= 20; i++) { const t = i / 20, x = lerp(.6, 1.6, t), w = lerp(.205, .1, Math.pow(t, .8)) * (i === 0 ? .94 : 1), y = lerp(.35, .13, t) - (i === 0 ? .012 : 0), s = []; for (let k = 0; k <= 10; k++) { const z = w * (1 - k / 5); s.push([x, y + .05 * (1 - (z / w) ** 2), z]); } s.push([x, y - .035, -w * .9], [x, y - .035, w * .9]); tp.push(s); }
-      m.loft(tp); m.box([1.6, -.002, 0], [.02, .03, .17]); m.lathe([1.6, -.17, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .05], [.05, .05], [.07, .075], [.1, .07], [.115, .03], [.115, 0]]);
+      m.loft(tp); m.box([1.6, -.002, 0], [.02, .03, .17]); m.lathe([1.6, BACK / 2, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .05], [.05, .05], [.07, .075], [.1, .07], [.115, .03], [.115, 0]]);
       for (let i = 0; i < 4; i++) { const x = -3.44 - [0, .27, .4, .13][i] - .02, side = i < 2 ? 1 : -1, y = -.13 - (-L - x) * .3 + .01; m.lathe([x, y, -side * .15], [0, 0, side], [1, 0, 0], [[0, 0], [0, .03], [.32, .036], [.36, .05], [.38, .042], [.4, .055]]); m.lathe([x, y, side * .25], [0, 0, side], V.norm([1, .5 * (i - 1.5), 0]), [[0, .05], [.03, .075], [.09, .12], [.15, .128], [.2, .1], [.225, .04], [.23, 0]], .42); } });
     // Nut, and the fine tuner of the E string
     part(MAT.PEARL, m => m.loft([-1, 1].map(k => { const s = [], x = -L - .018 + k * .02; for (let i = 0; i <= 8; i++) { const z = .121 * (1 - i / 4); s.push([x, -.07 - crown(z, R_FB) + (k > 0 ? .008 : .013), z]); } s.push([x, -.15, -.118], [x, -.15, .118]); return s; })));
+    if (cello) part(MAT.METAL, m => m.lathe([1.7, BACK / 2, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .024], [1.25, .024], [1.36, .004], [1.36, 0]])); // the endpin
     part(MAT.METAL, m => { m.lathe([.80, .372, -.128], [0, 1, 0], [1, 0, 0], [[0, 0], [0, .013], [.045, .013], [.047, .027], [.066, .027], [.069, .022], [.069, 0]]); m.box([.71, .384, -.124], [.1, .006, .012]); });
     part(MAT.SILK, m => { for (let i = 0; i < 4; i++) { const tube = (a, b, r) => m.grid(1, 6, (u, v) => { const p = V.add(a, V.sub(b, a), u), q = v * TAU; return [p[0], p[1] + Math.sin(q) * r, p[2] + Math.cos(q) * r]; }, { wrap: true }), b = stringAt(i, 0), n = stringAt(i, -L); tube(b, [.63, .392 - i % 3 * .004, zBridge[i] * .72], .0062); const x = -3.46 - [0, .27, .4, .13][i]; tube(n, [x, -.13 - (-L - x) * .3 + .03, zNut[i] * .5], .005); } const g = [[.09], [-.09]]; for (const [z] of g) m.grid(8, 6, (u, v) => { const x = lerp(1.56, 1.72, u), q = v * TAU; return [x, .12 - u * u * .24 + Math.sin(q) * .011, z * (1 - u * .6) + Math.cos(q) * .011]; }, { wrap: true }); });
     // Bridge: two cut-out faces and a wall along each contour
     part(MAT.BRIDGE, m => {
-      const at = (t, x, y) => [t * lerp(.046, .016, y / 36) + (y / 36 - .5) * .004, .148 + y / 100, x / 100];
+      const at = (t, x, y) => [t * lerp(.046, .016, y / 36) + (y / 36 - .5) * .004, .148 + y / 33 * (TOP - .148), x / 100];
       for (const t of [-.5, .5]) m.grid(1, 1, (u, v) => [...at(t, (u - .5) * 44, v * 36), u, 1 - v], { flip: t > 0 });
       BRIDGE.forEach((path, n) => { const q = flatten(path); q.forEach((a, i) => { const b = q[(i + 1) % q.length], x = Math.abs(a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (n === 0 ? x > 14 && y > 15.5 && y < 17.8 : x > 19.9) return; m.grid(1, 1, (u, v) => { const p = u ? b : a; return [...at(v - .5, ...p), .5, .28]; }); }); });
     });
-    part(MAT.FLOOR, m => m.grid(1, 1, (u, v) => [(u - .5) * 60, -.512, (v - .5) * 60], { flip: true }));
+    part(MAT.FLOOR, m => m.grid(1, 1, (u, v) => [(u - .5) * 60, BACK - .167, (v - .5) * 60], { flip: true }));
     return parts;
   }
   const stickY = t => .165 - .3 * t * (1 - t) + .045 * t;
@@ -1142,7 +1168,7 @@ const Stage = (() => {
     player: { yaw: 1.32, pitch: .30, dist: 6.6, target: [-.75, .2, 0], ap: 40, focus: [-.35, .45, 0] },
   };
   let shot = 'wide', auto = false, autoT = 0, center = [0, 0], fit = 1, proj, viewM, eye = [0, 0, 1], clock = 0;
-  const live = { bow: .3, lift: 1, z: 0, ang: 0, x: -.36, env: new Float32Array(4 * SHAPE), shape: new Float32Array(4 * SHAPE), pitch: [55, 62, 69, 76], modes: new Float32Array(12), w: [0, 0, 1, 0], vib: 0, vibGoal: 0, glow: [0, 0, 0, 0] };
+  const live = { bow: .3, lift: 1, z: 0, ang: 0, x: -.36, env: new Float32Array(4 * SHAPE), shape: new Float32Array(4 * SHAPE), pitch: [...OPEN], modes: new Float32Array(12), w: [0, 0, 1, 0], vib: 0, vibGoal: 0, glow: [0, 0, 0, 0] };
   const dust = new Float32Array(420 * 7); let dn = 0;
 
   const shader = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.linkProgram(p); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a.replace('[0]', '')] = gl.getUniformLocation(p, a); } return { p, u }; };
@@ -1185,13 +1211,13 @@ const Stage = (() => {
     if (t && ww > .05) { live.z += (zw / ww - live.z) * k(32); live.x += (-t[TEL.beta] * L - live.x) * k(14); }
     live.lift += ((on ? 0 : 1) - live.lift) * k(on ? 26 : 5); if (t) live.bow += (t[TEL.bow] - live.bow) * k(on ? 60 : 4);
     const seen = !t || t[TEL.level] < 2e-6;
-    for (let i = 0; i < 4 * SHAPE; i++) { const y = seen ? 0 : clamp(t[TEL.shape + i] * 10 * 5.5, -.075, .075); live.shape[i] = y; live.env[i] = Math.max(Math.abs(y), live.env[i] * Math.exp(-dt * 7)); }
+    for (let i = 0; i < 4 * SHAPE; i++) { const y = seen ? 0 : clamp(t[TEL.shape + i] * 10 / SIZE * 5.5, -.075, .075); live.shape[i] = y; live.env[i] = Math.max(Math.abs(y), live.env[i] * Math.exp(-dt * 7)); }
     for (let i = 0; i < 12; i++) live.modes[i] += ((t ? t[TEL.modes + i] : 0) - live.modes[i]) * k(10); live.vib += (live.vibGoal - live.vib) * k(4);
     // strings
     let o = 0; const put = (p, n, f) => { strV[o++] = p[0]; strV[o++] = p[1]; strV[o++] = p[2]; strV[o++] = n[0]; strV[o++] = n[1]; strV[o++] = n[2]; strV[o++] = f; o++; }, px = 2 * Math.tan(.25) / (H || 900);
     for (let i = 0; i < 4; i++) { const xf = -L * Math.pow(2, -Math.max(0, live.pitch[i] - OPEN[i]) / 12), r0 = [.0068, .0062, .0054, .0040][i]; for (let j = 0; j <= SEG + 1; j++) { const x = j <= SEG ? xf * j / SEG : -L, p = stringAt(i, x), z = j <= SEG ? live.shape[i * SHAPE + j] : 0, press = j >= SEG - 1 && j <= SEG && live.pitch[i] > OPEN[i] + .3 ? (j === SEG ? 1 : .55) * (.006 + .0136 * (xf + L)) : 0, r = Math.max(r0, .62 * px * Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])), f = Math.pow(r0 / r, .8); for (let q = 0; q < SIDES; q++) { const a = q / SIDES * TAU, n = [0, Math.sin(a), Math.cos(a)]; put([p[0], p[1] - press + n[1] * r, p[2] + z + n[2] * r], n, f); } } }
     // rosin dust leaves the contact point in proportion to bow force and speed
-    if (t && on) { const rate = Math.min(1, Math.abs(t[TEL.v]) * t[TEL.force] * .16); if (Math.random() < rate * dt * 110) { const q = dn++ % 420 * 7; dust[q] = live.x + (Math.random() - .5) * .08; dust[q + 1] = .5; dust[q + 2] = live.z + (Math.random() - .5) * .06; dust[q + 3] = (Math.random() - .5) * .22; dust[q + 4] = .05 + Math.random() * .2; dust[q + 5] = (Math.random() - .5) * .2 + Math.sign(t[TEL.v]) * .22; dust[q + 6] = 1; } }
+    if (t && on) { const rate = Math.min(1, Math.abs(t[TEL.v]) * t[TEL.force] * .16); if (Math.random() < rate * dt * 110) { const q = dn++ % 420 * 7; dust[q] = live.x + (Math.random() - .5) * .08; dust[q + 1] = TOP + .022; dust[q + 2] = live.z + (Math.random() - .5) * .06; dust[q + 3] = (Math.random() - .5) * .22; dust[q + 4] = .05 + Math.random() * .2; dust[q + 5] = (Math.random() - .5) * .2 + Math.sign(t[TEL.v]) * .22; dust[q + 6] = 1; } }
     for (let q = 0; q < dust.length; q += 7) if (dust[q + 6] > 0) { dust[q + 6] -= dt * .42; for (let c = 0; c < 3; c++) dust[q + c] += dust[q + 3 + c] * dt; dust[q + 4] -= dt * .1; dust[q + 3] *= 1 - dt * .9; dust[q + 5] *= 1 - dt * 1.4; }
     // camera
     if (auto) { autoT += dt; const seq = ['wide', 'bridge', 'fingers', 'player', 'wide', 'bridge'], every = 7.5, n = Math.floor(autoT / every) % seq.length; if (seq[n] !== shot) { shot = seq[n]; Object.assign(goal, structuredClone(shots[shot])); Object.assign(view, structuredClone(goal)); view.yaw -= .1; view.dist *= 1.05; } }
@@ -1202,7 +1228,7 @@ const Stage = (() => {
     eye = V.add(view.target, [Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d, Math.cos(yaw) * Math.cos(pitch) * d]); viewM = lookAt(eye, view.target);
     const f = 1 / Math.tan(.25), n = .8, z = 60; proj = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, -center[0], -center[1], (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]); return mul(proj, viewM);
   }
-  const bowFrame = () => { const s = live.z / R_BR, c = Math.sqrt(1 - s * s), dir = [0, -s, c], up = [0, c, s], t = (live.x + L) / L, y = lerp(-.062, .478, t) - crown(live.z, R_BR) + .012 + live.lift * .42, p = .04 + live.bow * .92; return frame([1, 0, 0], up, dir, V.add([live.x, y, live.z], dir, -p * HAIR)); };
+  const bowFrame = () => { const s = live.z / R_BR, c = Math.sqrt(1 - s * s), e = cello ? -1 : 1, dir = [0, -s * e, c * e], up = [0, c, s], t = (live.x + L) / L, y = lerp(-.062, TOP, t) - crown(live.z, R_BR) + .012 + live.lift * .42, p = .04 + live.bow * .92; const k = BOW[0], q = BOW[1]; return frame([k * e, 0, 0], up.map(x => x * k), dir.map(x => x * q), V.add([live.x, y, live.z], dir, -p * HAIR * q)); };
 
   function render(t, dt) {
     animate(t, dt); const VP = camera(), BM = bowFrame(), key = V.norm([-.42, .86, .38]);
@@ -1219,7 +1245,7 @@ const Stage = (() => {
     let o = 0, tri = 0; const v = (p, s, c, a) => { glowV[o++] = p[0]; glowV[o++] = p[1]; glowV[o++] = p[2]; glowV[o++] = s; glowV[o++] = c[0]; glowV[o++] = c[1]; glowV[o++] = c[2]; glowV[o++] = a; }, cool = [.35, .78, 1], warm = [1, .62, .3];
     for (let i = 0; i < 4; i++) { const xf = -L * Math.pow(2, -Math.max(0, live.pitch[i] - OPEN[i]) / 12); for (let j = 0; j < SEG; j++) for (const sd of [1, -1]) { const e0 = live.env[i * SHAPE + j], e1 = live.env[i * SHAPE + j + 1]; if (e0 + e1 < .003) continue; const a = stringAt(i, xf * j / SEG), b = stringAt(i, xf * (j + 1) / SEG), A = .20, E = .035; v(a, 0, cool, E); v(b, 0, cool, E); v([a[0], a[1], a[2] + sd * e0], 0, cool, A); v(b, 0, cool, E); v([b[0], b[1], b[2] + sd * e1], 0, cool, A); v([a[0], a[1], a[2] + sd * e0], 0, cool, A); tri += 6; } }
     let pts = 0; for (let i = 0; i < 4; i++) if (live.glow[i] > .02 && live.pitch[i] > OPEN[i] + .3) { const p = stringAt(i, -L * Math.pow(2, -(live.pitch[i] - OPEN[i]) / 12)); v([p[0], p[1] + .01, p[2]], .2, cool, .34 * live.glow[i]); v([p[0], p[1] + .01, p[2]], .055, [.9, .97, 1], 1.1 * live.glow[i]); pts += 2; }
-    if (t && t[TEL.gate]) { v([live.x, .49, live.z], .2, warm, Math.min(.22, Math.abs(t[TEL.v]) * .35)); pts++; }
+    if (t && t[TEL.gate]) { v([live.x, TOP + .012, live.z], .2, warm, Math.min(.22, Math.abs(t[TEL.v]) * .35)); pts++; }
     for (let k = 0; k < dust.length; k += 7) if (dust[k + 6] > 0 && pts < 440) { v([dust[k], dust[k + 1], dust[k + 2]], (.012 + .016 * (k % 5) / 4), [1, .92, .8], .24 * dust[k + 6] * dust[k + 6]); pts++; }
     q = prog.glow; gl.useProgram(q.p); gl.bindVertexArray(simple.a); gl.bindBuffer(gl.ARRAY_BUFFER, simple.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, glowV.subarray(0, o)); gl.uniformMatrix4fv(q.u.uVP, false, VP); gl.uniform1f(q.u.uPx, H * 2); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.uniform1f(q.u.uDot, 0); gl.drawArrays(gl.TRIANGLES, 0, tri); gl.uniform1f(q.u.uDot, 1); gl.drawArrays(gl.POINTS, tri, pts); gl.disable(gl.BLEND); gl.depthMask(true);
     // resolve, bloom, depth of field, tone curve
@@ -1242,9 +1268,10 @@ const Stage = (() => {
     frameTo(x, y, f) { center = [x, y]; fit = f; },
     vibration(on) { live.vibGoal = on ? 1 : 0; },
     // Point on the string plane under the cursor, in metres: distance from the bridge and travel across the strings
-    pick(nx, ny) { const x = V.norm([viewM[0], viewM[4], viewM[8]]), y = V.norm([viewM[1], viewM[5], viewM[9]]), z = [viewM[2], viewM[6], viewM[10]], a = (nx - center[0]) / proj[0], b = (ny - center[1]) / proj[5], d = [0, 1, 2].map(i => x[i] * a + y[i] * b - z[i]), m = .54 / L, k = (.478 + m * eye[0] - eye[1]) / (d[1] - m * d[0]), p = V.add(eye, d, k); return { fromBridge: -p[0] / 10, across: p[2] / 10 }; },
+    pick(nx, ny) { const x = V.norm([viewM[0], viewM[4], viewM[8]]), y = V.norm([viewM[1], viewM[5], viewM[9]]), z = [viewM[2], viewM[6], viewM[10]], a = (nx - center[0]) / proj[0], b = (ny - center[1]) / proj[5], d = [0, 1, 2].map(i => x[i] * a + y[i] * b - z[i]), m = (TOP + .062) / L, k = (TOP + m * eye[0] - eye[1]) / (d[1] - m * d[0]), p = V.add(eye, d, k); return { fromBridge: -p[0] / 10, across: p[2] / 10 * SIZE }; },
   };
-})();
+};
+let Stage = makeStage(false);
 </script>
 <script>
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1257,25 +1284,29 @@ const CONTROLS = [ // name, minimum, maximum, unit, default. Same order as PARAM
 const FULL = { Resonance: 'Body resonance', Damping: 'String damping', Volume: 'Master volume' };
 const PRESETS = { Warm: [45, 52, 14, 5.2, 20, 95, 18, 42], Bright: [58, 62, 7.5, 6, 20, 80, 26, 14], Soft: [44, 38, 13.4, 4.9, 14, 92, 32, 46], Aggressive: [70, 82, 8, 6.5, 30, 82, 42, 18] };
 const params = CONTROLS.map(c => c[4]), NOTES = 'C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' '), noteName = m => NOTES[m % 12] + (Math.floor(m / 12) - 1);
+const INSTRUMENTS = { // open strings, first and last octave of the computer keys and the one they start in; spectrum: lowest frequency, highest over lowest, lines; samples of the waveform
+  violin: { id: 'violin', name: 'Violin', wasm: 'cremona', file: 'cremona', open: [...OPEN], bases: [48, 84], base: 60, spectrum: [200, 60, [500, 1000, 2000, 5000]], range: '200 Hz to 12 kHz', wave: 1100 },
+  cello: { id: 'cello', name: 'Cello', wasm: 'cello', file: 'cremona-cello', open: [36,43,50,57], bases: [36, 72], base: 48, spectrum: [60, 100, [100, 200, 500, 1000, 2000]], range: '60 Hz to 6 kHz', wave: 2000 } };
+let instrument = INSTRUMENTS.violin; // the tab that is open (scripts/page/instruments.js)
 const press = (box, b) => box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
 
 // ── Audio ──
-let ctx, node, analyser, tap2, ready, tel = null, telAt = 0;
-// The model in Faust: dsp/cremona_web.dsp, compiled to WebAssembly (make web), run by web/cremona-processor.js
-let faust;
+let ctx, node, analyser, tel = null, telAt = 0;
+// The models in Faust: dsp/cremona_web.dsp and dsp/cello_web.dsp, compiled to WebAssembly (make web), run by web/cremona-processor.js
 async function createNode(context, { events, track } = {}) {
-  faust ??= Promise.all([WebAssembly.compileStreaming(fetch('dsp/cremona.wasm')), fetch('dsp/cremona.json').then(r => r.json())]);
-  const [[module, json]] = await Promise.all([faust, context.audioWorklet.addModule('cremona-processor.js')]);
+  const load = instrument.faust ??= Promise.all([WebAssembly.compileStreaming(fetch(`dsp/${instrument.wasm}.wasm`)), fetch(`dsp/${instrument.wasm}.json`).then(r => r.json())]);
+  const [[module, json]] = await Promise.all([load, context.audioWorklet.addModule('cremona-processor.js')]);
   return new AudioWorkletNode(context, 'cremona', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { params, events, track, module, json } });
 }
 const send = m => node && node.port.postMessage(m), fire = (...events) => send({ fire: events });
 function startAudio() {
-  ready ??= (async () => {
-    ctx = new AudioContext({ latencyHint: 'interactive' }); node = await createNode(ctx);
-    analyser = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: .72 }); node.connect(analyser).connect(ctx.destination);
-    node.port.onmessage = ({ data }) => { tel = data; telAt = performance.now(); follow(data); gestures.follow(data); };
-  })().catch(e => { ready = null; $('#start').textContent = 'Audio failed. Try again'; throw e; });
-  return ready.then(() => ctx.resume()).then(() => { $('#start').textContent = 'Audio on'; $('#start').disabled = true; $('#start').classList.remove('main'); });
+  const mine = instrument;
+  mine.ready ??= (async () => {
+    ctx ??= new AudioContext({ latencyHint: 'interactive' }); mine.node = await createNode(ctx); if (mine === instrument) node = mine.node;
+    if (!analyser) { analyser = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: .72 }); analyser.connect(ctx.destination); } mine.node.connect(analyser);
+    mine.node.port.onmessage = ({ data }) => { if (mine !== instrument) return; tel = data; telAt = performance.now(); follow(data); gestures.follow(data); };
+  })().catch(e => { mine.ready = null; $('#start').textContent = 'Audio failed. Try again'; throw e; });
+  return mine.ready.then(() => ctx.resume()).then(() => { $('#start').textContent = 'Audio on'; $('#start').disabled = true; $('#start').classList.remove('main'); });
 }
 $('#start').onclick = startAudio;
 
@@ -1311,10 +1342,10 @@ pad.onkeydown = e => { const m = { ArrowUp: [0, 2], ArrowDown: [0, -2], ArrowRig
 let artic = 'Bowed', handMode = false, handDown = false;
 for (const name of ['Bowed', 'Tremolo', 'Pizzicato']) { const b = make('button', $('#artic'), name); b.setAttribute('aria-pressed', name === artic); b.onclick = () => { artic = name; press($('#artic'), b); if (node) fire([EV.TREM, artic === 'Tremolo' ? 11 : 0]); }; }
 const held = [], keyEl = {}, isBlack = m => [1, 3, 6, 8, 10].includes(m % 12), KEYS = "awsedftgyhujkolp;'"; let base = 60, white = 0;
-for (let m = 55; m <= 100; m++) { const b = isBlack(m), e = keyEl[m] = make('div', $('#keys'), '', b ? 'black' : ''); e.dataset.m = m; e.style.width = (b ? .6 : 1) * 100 / 27 + '%'; e.style.left = (b ? white - .3 : white++) * 100 / 27 + '%'; }
-const label = () => { for (const m in keyEl) keyEl[m].textContent = (KEYS[m - base] || (m % 12 ? '' : 'C' + (m / 12 - 1))).toUpperCase(); }; label();
+function buildKeys() { $('#keys').textContent = ''; for (const m in keyEl) delete keyEl[m]; white = 0; base = instrument.base; for (let m = OPEN[0]; m <= OPEN[0] + 45; m++) { const b = isBlack(m), e = keyEl[m] = make('div', $('#keys'), '', b ? 'black' : ''); e.dataset.m = m; e.style.width = (b ? .6 : 1) * 100 / 27 + '%'; e.style.left = (b ? white - .3 : white++) * 100 / 27 + '%'; } label(); }
+const label = () => { for (const m in keyEl) keyEl[m].textContent = (KEYS[m - base] || (m % 12 ? '' : 'C' + (m / 12 - 1))).toUpperCase(); }; buildKeys();
 async function noteOn(m, velocity = 1) {
-  if (m < 55 || m > 100 || held.includes(m)) return;
+  if (m < OPEN[0] || m > OPEN[0] + 45 || held.includes(m)) return;
   held.push(m); keyEl[m].classList.add('down');
   if (!node || ctx.state !== 'running') await startAudio();
   if (held.at(-1) !== m) return;
@@ -1340,7 +1371,7 @@ addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(), i = KEYS.indexOf(k);
   if (k === ' ' && held.length) { e.preventDefault(); if (!e.repeat) fire([EV.NOTE, held.at(-1), 0, .04]); }
   else if (e.repeat) return;
-  else if (k === 'z' || k === 'x') { base = clamp(base + (k === 'x' ? 12 : -12), 48, 84); label(); }
+  else if (k === 'z' || k === 'x') { base = clamp(base + (k === 'x' ? 12 : -12), ...instrument.bases); label(); }
   else if (k === 'h' && e.shiftKey || k === 'escape') setConcert(k === 'escape' ? false : !document.body.classList.contains('concert'));
   else if (k.length === 1 && i >= 0) { e.preventDefault(); noteOn(down[e.code] = base + i); }
 });
@@ -1359,11 +1390,14 @@ function onMidi({ data: [s, a, b] }) {
 
 // ── Pieces and transport ──
 let selected = PIECES[0], current = null, startedAt = 0;
-const seconds = new Map(PIECES.map(p => [p.id, perform(p).seconds]));
+function listPieces(PIECES) {
+selected = PIECES[0]; $('#list').textContent = ''; const seconds = new Map(PIECES.map(p => [p.id, perform(p).seconds]));
 for (const group of ['Repertoire', 'Studies']) {
   make('h2', $('#list'), group); const ul = make('ul', $('#list'));
   for (const p of PIECES.filter(p => p.group === group)) { const b = make('button', make('li', ul), `<b>${p.title}</b><span>${Math.round(seconds.get(p.id))} s</span>`); b.onclick = () => { select(p, b); if (current) play(); }; if (p === selected) queueMicrotask(() => select(p, b)); }
 }
+}
+listPieces(PIECES);
 function select(p, b) { selected = p; press($('#list'), b); $('#about').textContent = (p.group === 'Repertoire' ? p.by + '. ' : '') + p.note; showTitle(p); }
 function showTitle(p) { $('#title b').textContent = p.title; $('#title span').textContent = p.group === 'Repertoire' ? p.by : 'Study'; }
 async function play() { allOff(); setHand(false); await startAudio(); const { events, seconds: s, track } = perform(selected); current = { piece: selected, seconds: s }; startedAt = performance.now(); showTitle(selected); send({ events, track }); }
@@ -1381,7 +1415,7 @@ function encodeWav(buffer) {
 }
 $('#wav').onclick = async () => {
   const b = $('#wav'), p = selected; b.disabled = true; b.textContent = 'Rendering';
-  try { const sr = ctx?.sampleRate || 48000, { events, seconds: s, track } = perform(p), off = new OfflineAudioContext(2, Math.ceil(s * sr), sr); (await createNode(off, { events, track })).connect(off.destination); save(encodeWav(await off.startRendering()), `cremona-${p.id}.wav`); }
+  try { const sr = ctx?.sampleRate || 48000, { events, seconds: s, track } = perform(p), off = new OfflineAudioContext(2, Math.ceil(s * sr), sr); (await createNode(off, { events, track })).connect(off.destination); save(encodeWav(await off.startRendering()), `${instrument.file}-${p.id}.wav`); }
   finally { b.disabled = false; b.textContent = 'Export WAV'; }
 };
 
@@ -1389,7 +1423,7 @@ $('#wav').onclick = async () => {
 const stage = $('#stage'); let has3D = false;
 try { has3D = Stage.init(stage); } catch (e) { console.error(e); }
 if (!has3D) make('p', document.body, 'The 3D view needs WebGL 2. The sound works without it.').style.cssText = 'position:fixed;top:40%;width:100%;text-align:center;color:var(--mute)';
-for (const [id, name] of [['wide', 'Violin'], ['bridge', 'Bridge'], ['fingers', 'Fingers'], ['player', 'Player'], ['auto', 'Auto']]) { const b = make('button', $('#camera'), name); b.setAttribute('aria-pressed', id === 'wide'); b.dataset.id = id; b.onclick = () => { Stage.setShot(id); press($('#camera'), b); layout(); }; }
+for (const [id, name] of [['wide', 'Whole'], ['bridge', 'Bridge'], ['fingers', 'Fingers'], ['player', 'Player'], ['auto', 'Auto']]) { const b = make('button', $('#camera'), name); b.setAttribute('aria-pressed', id === 'wide'); b.dataset.id = id; b.onclick = () => { Stage.setShot(id); press($('#camera'), b); layout(); }; }
 const camera = id => $(`#camera [data-id=${id}]`).click();
 $('#vib').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', on); Stage.vibration(on); };
 function setConcert(on) { document.body.classList.toggle('concert', on); layout(); if (on) camera('auto'); else camera('wide'); }
@@ -1443,8 +1477,8 @@ function drawPanels(t) {
   $('#level').textContent = t && t[TEL.gate] ? `bow ${Math.abs(t[TEL.v]).toFixed(2)} m/s` : '';
   if (q !== sounding) { keyEl[sounding]?.classList.remove('sounding'); keyEl[q]?.classList.add('sounding'); sounding = q; }
   if (!analyser) return; analyser.getFloatTimeDomainData(timeData); analyser.getFloatFrequencyData(freqData);
-  { const [g, w, h] = begin('wave'); let s = 0; while (s < 2000 && !(timeData[s] < 0 && timeData[s + 1] >= 0)) s++; g.strokeStyle = FAINT; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.strokeStyle = COOL; g.lineWidth = 1.3; g.beginPath(); for (let x = 0; x <= w; x++) g.lineTo(x, h / 2 - timeData[s + (x / w * 1100 | 0)] * h * .75); g.stroke(); }
-  { const [g, w, h] = begin('spec'), at = x => 200 * Math.pow(60, x / w); g.strokeStyle = FAINT; g.beginPath(); for (const k of [500, 1000, 2000, 5000]) { const x = Math.log(k / 200) / Math.log(60) * w; g.moveTo(x, 0); g.lineTo(x, h); } g.stroke(); g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x++) g.lineTo(x, h - clamp((freqData[at(x) / ctx.sampleRate * 4096 | 0] + 98) / 74, 0, 1) * h || h); g.lineTo(w, h); g.fillStyle = COOL_FILL; g.fill(); g.strokeStyle = COOL; g.lineWidth = 1; g.stroke(); }
+  { const [g, w, h] = begin('wave'); let s = 0; while (s < 2000 && !(timeData[s] < 0 && timeData[s + 1] >= 0)) s++; g.strokeStyle = FAINT; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.strokeStyle = COOL; g.lineWidth = 1.3; g.beginPath(); for (let x = 0; x <= w; x++) g.lineTo(x, h / 2 - timeData[s + (x / w * instrument.wave | 0)] * h * .75); g.stroke(); }
+  { const [g, w, h] = begin('spec'), [low, span, lines] = instrument.spectrum, at = x => low * Math.pow(span, x / w); g.strokeStyle = FAINT; g.beginPath(); for (const k of lines) { const x = Math.log(k / low) / Math.log(span) * w; g.moveTo(x, 0); g.lineTo(x, h); } g.stroke(); g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x++) g.lineTo(x, h - clamp((freqData[at(x) / ctx.sampleRate * 4096 | 0] + 98) / 74, 0, 1) * h || h); g.lineTo(w, h); g.fillStyle = COOL_FILL; g.fill(); g.strokeStyle = COOL; g.lineWidth = 1; g.stroke(); }
 }
 const padG = pad.querySelector('canvas').getContext('2d'); let trail = [];
 function drawPad() { // map of the playable region between the Schelleng force limits, with the live bow stroke
@@ -1464,7 +1498,7 @@ $('#rec').onclick = async () => {
   stream = new MediaStreamAudioDestinationNode(ctx); node.connect(stream); const chunks = [], piece = selected;
   recorder = new MediaRecorder(new MediaStream([...film.captureStream(60).getVideoTracks(), ...stream.stream.getAudioTracks()]), { mimeType: type, videoBitsPerSecond: 18e6, audioBitsPerSecond: 256000 });
   recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
-  recorder.onstop = () => { node.disconnect(stream); film.remove(); recorder = film = stream = null; document.body.classList.remove('recording'); b.textContent = 'Record video'; setConcert(false); save(new Blob(chunks, { type }), `cremona-${piece.id}.${type.includes('mp4') ? 'mp4' : 'webm'}`); };
+  recorder.onstop = () => { node.disconnect(stream); film.remove(); recorder = film = stream = null; document.body.classList.remove('recording'); b.textContent = 'Record video'; setConcert(false); save(new Blob(chunks, { type }), `${instrument.file}-${piece.id}.${type.includes('mp4') ? 'mp4' : 'webm'}`); };
   document.body.classList.add('recording'); b.textContent = 'Stop recording'; setConcert(true); layout(); recorder.start(1000); setTimeout(play, 700);
 };
 function drawFilm(t) {
@@ -1473,6 +1507,22 @@ function drawFilm(t) {
   g.textAlign = 'right'; g.fillText('No samples. Every sound is computed live from string physics.', 1832, 1006); g.textAlign = 'left'; if (t) drawString(g, 1412, 836, 420, 124, t); g.globalAlpha = 1;
 }
 const smooth01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+// ── Instruments (scripts/page/instruments.js): the Violin and Cello tabs. Each has its model, its open strings, its keyboard,
+// its pieces and its 3D view; the knobs are the player's and stay. The instrument that is left rings out on its own.
+INSTRUMENTS.violin.stage = Stage; INSTRUMENTS.violin.pieces = PIECES; INSTRUMENTS.cello.pieces = CELLO_PIECES;
+const instrumentTabs = Object.values(INSTRUMENTS).map(i => { const b = make('button', $('#instruments'), i.name); b.setAttribute('aria-pressed', i === instrument); b.onclick = () => setInstrument(i.id); return b; });
+function setInstrument(id, quiet) { // quiet: the plugin has already changed, nothing to send
+  const next = INSTRUMENTS[id]; if (next === instrument || recorder) return;
+  if (quiet) { held.length = 0; current = null; } else { setHand(false); stop(); }
+  instrument = next; OPEN.splice(0, 4, ...next.open); node = next.node ?? null; tel = null; pointerKey = 0; for (const k in down) delete down[k];
+  press($('#instruments'), instrumentTabs[Object.values(INSTRUMENTS).indexOf(next)]); stage.setAttribute('aria-label', `${next.name}. Drag to turn the camera.`);
+  $('#spec').parentNode.querySelector('output').textContent = next.range;
+  buildKeys(); listPieces(next.pieces);
+  if (!next.stage) { next.stage = makeStage(id === 'cello'); if (has3D) next.stage.init(stage); }
+  Stage = next.stage; Stage.vibration($('#vib').getAttribute('aria-pressed') === 'true'); camera(document.body.classList.contains('concert') ? 'auto' : 'wide');
+  if (ctx) startAudio().then(() => { if (!quiet && instrument === next) send({ params }); });
+}
 
 // ── Gestures (scripts/page/gestures.js): a tab beside the live physics. What the player makes of the knobs:
 // the curves of the last seconds and, while the tab is open, the knobs and the bow pad that move with them.

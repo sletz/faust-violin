@@ -13,5 +13,5 @@ const patch = (from, to) => { if (html.split(from).length !== 2) throw new Error
 const ui = '<script>\n// ═══════════════════════════════════════════════════════════════════════════\n// USER INTERFACE\n';
 patch(ui, `<script>\n${read('juce/page/native-audio.js')}</script>\n${ui}`);
 patch('</script>\n</body>', `</script>\n<script>\n${read('juce/page/native-sync.js')}</script>\n</body>`);
-patch('The model runs in Faust: dsp/cremona_web.dsp, compiled to WebAssembly', 'The model runs in Faust: dsp/cremona_web.dsp, compiled to C++');
+patch('dsp/cello_web.dsp, compiled to WebAssembly">', 'dsp/cello_web.dsp, compiled to C++">');
 writeFileSync(process.argv[2], html);

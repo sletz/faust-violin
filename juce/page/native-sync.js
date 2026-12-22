@@ -6,7 +6,7 @@ createNode = async () => new NativeNode();
 
 $('#wav').onclick = async () => {
   const b = $('#wav'), p = selected, { events, seconds: s, track } = perform(p); b.disabled = true; b.textContent = 'Rendering';
-  Native.emit('exportWav', { name: `cremona-${p.id}.wav`, seconds: s, params, events: Array.from(events), track: track ? Array.from(track) : [] });
+  Native.emit('exportWav', { name: `${instrument.file}-${p.id}.wav`, instrument: Object.values(INSTRUMENTS).indexOf(instrument), seconds: s, params, events: Array.from(events), track: track ? Array.from(track) : [] });
 };
 Native.on('wavDone', () => { $('#wav').disabled = false; $('#wav').textContent = 'Export WAV'; });
 $('#rec').style.display = 'none';   // MediaRecorder needs an audio stream of the browser: there is none here
@@ -18,6 +18,9 @@ const ARTIC = ['Bowed', 'Tremolo', 'Pizzicato'], articButtons = [...$('#artic').
 articButtons.forEach((b, i) => b.addEventListener('click', () => { Native.sentAt = performance.now(); Native.emit('artic', i); }));
 { const page = setHand; setHand = on => { page(on); Native.emit('hand', handMode); }; $('#hand').onclick = () => setHand(!handMode); }
 
+// The tabs: the plugin has one engine per instrument, and a parameter to choose it
+{ const page = setInstrument; setInstrument = (id, quiet) => { const before = instrument; page(id, quiet); if (!quiet && instrument !== before) { Native.sentAt = performance.now(); Native.emit('instrument', Object.values(INSTRUMENTS).indexOf(instrument)); } }; }
+
 let shown = [], midiKeys = [];
 Native.state = f => {
   // the knobs, Human player and Articulation as the plugin has them: taken when they change there,
@@ -25,6 +28,7 @@ Native.state = f => {
   if (performance.now() - Native.sentAt > 400) {
     for (let i = 0; i < 10; i++) if (f[3 + i] !== shown[i]) { shown[i] = f[3 + i]; if (Math.abs(shown[i] - params[i]) > 1e-4 * CONTROLS[i][2]) { setParam(i, shown[i], true); if (i < 8) press($('#presets'), null); } }
     if (f[13] !== shown[10]) { shown[10] = f[13]; if (params[10] !== f[13]) { params[10] = f[13]; const on = f[13] > 0; $('#human').setAttribute('aria-pressed', on); $('#human').textContent = on ? 'Human player: on' : 'Human player: off'; } }
+    if (f[32] !== shown[12]) { shown[12] = f[32]; setInstrument(Object.keys(INSTRUMENTS)[f[32]], true); }
     if (f[14] !== shown[11]) { shown[11] = f[14]; artic = ARTIC[f[14]]; press($('#artic'), articButtons[f[14]]); }
   }
   const keys = Array.from(f.subarray(16, 16 + f[15]));

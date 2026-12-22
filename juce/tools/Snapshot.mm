@@ -72,12 +72,29 @@ int main (int argc, char** argv)
         play (p, 2, { M::controllerEvent (1, 1, 127) }); loop (100);
         check (std::abs (p.getParameters()[4]->getValue() - .6f) < .01f, "CC 1 moves Vibrato depth");
         p.setArticulation (2);
+        // each instrument: its lowest and highest keys, nothing below, and the one that is left rings out
+        const auto names = dynamic_cast<juce::AudioParameterChoice*> (p.getParameters()[12])->choices;
+        const int low[] = { 55, 36 };
+        p.setArticulation (0);
+        for (int i = names.size(); --i >= 0;)
+        {
+            p.setInstrument (i); play (p, 200); const int k = low[i];
+            check (play (p, 60, { M::noteOn (1, k, juce::uint8 (100)) }) > .01f, names[i] + ": the lowest key sounds");
+            check (play (p, 700, { M::noteOff (1, k) }) < 1e-3f, names[i] + ": and dies away");
+            check (play (p, 40, { M::noteOn (1, k - 1, juce::uint8 (100)) }) < 1e-3f, names[i] + ": nothing below it");
+            check (play (p, 60, { M::noteOn (1, k + 45, juce::uint8 (100)) }) > .005f, names[i] + ": the highest key sounds");
+            p.setInstrument (i > 0 ? i - 1 : names.size() - 1);
+            const float left = play (p, 1), later = play (p, 700);
+            check (left > .002f && later < 1e-3f, names[i] + " rings out when another is chosen, " + juce::String (left, 4) + " then " + juce::String (later, 6));
+        }
+        p.setInstrument (0); p.setArticulation (2);
         const float pizz = play (p, 6, { M::noteOn (1, 64, juce::uint8 (110)) }), after = play (p, 200);
         check (pizz > .005f && after < pizz / 4, "pizzicato decays while the key is held, " + juce::String (pizz, 4) + " then " + juce::String (after, 6));
+        p.setInstrument (1);
         juce::MemoryBlock state; p.getStateInformation (state);
         CremonaProcessor q; q.setStateInformation (state.getData(), int (state.getSize()));
         bool same = true; for (int i = 0; i < p.getParameters().size(); ++i) same = same && std::abs (p.getParameters()[i]->getValue() - q.getParameters()[i]->getValue()) < 1e-6f;
-        check (same, "the state comes back");
+        check (same, "the state comes back, with the instrument"); p.setInstrument (0);
         for (double sr : { 22050.0, 44100.0, 96000.0, 192000.0 })
         { p.setArticulation (0); p.prepareToPlay (sr, 512); check (play (p, int (sr / 512), { M::noteOn (1, 69, juce::uint8 (100)) }) > .02f, "a note at " + juce::String (sr) + " Hz"); }
     }
@@ -94,11 +111,12 @@ int main (int argc, char** argv)
             while (running) { juce::MidiBuffer m; p.processBlock (b, m); peak = std::max (peak.load(), b.getMagnitude (0, 512)); next += std::chrono::microseconds (10667); std::this_thread::sleep_until (next); } });
         for (int i = 0; i < 200 && ! e->isReady(); ++i) loop (50);
         check (e->isReady(), "the page loads and starts");
-        ask (*e, "window.errors = []; window.polls = 0; { const f = window.fetch; window.fetch = (...a) => { polls++; return f(...a); }; } addEventListener('error', e => errors.push(e.message)); 1");
+        // the window is in front of the user's: what they type or click there is ignored, a key would stop the piece
+        ask (*e, "window.errors = []; window.polls = 0; { const f = window.fetch; window.fetch = (...a) => { polls++; return f(...a); }; } addEventListener('error', e => errors.push(e.message)); window.typed = 0; for (const t of ['keydown', 'pointerdown', 'wheel']) addEventListener(t, e => { if (e.isTrusted) { typed++; e.stopImmediatePropagation(); } }, true); 1");
         check (ask (*e, "String(has3D)") == "true", "WebGL 2 for the 3D view");
         ask (*e, "$('#play').click(); 1"); loop (6000);
         check (peak > .02f, "Play sounds in the plugin, peak " + juce::String (peak.load(), 3));
-        std::cout << "      page: " << ask (*e, "document.visibilityState + ', ' + polls + ' reads of live.bin in 6 s'") << std::endl;
+        std::cout << "      page: " << ask (*e, "document.visibilityState + ', ' + polls + ' reads of live.bin in 6 s, ' + typed + ' keys or clicks of a user ignored'") << std::endl;
         const auto t = ask (*e, "String(tel && tel[TEL.time])").getFloatValue();
         check (t > 4 && t < 7, "the page follows the score, at " + juce::String (t, 2) + " s");
         check (ask (*e, "String(Math.max(...timeData))").getFloatValue() > .01f, "the waveform and the spectrum receive the sound");
@@ -123,8 +141,24 @@ int main (int argc, char** argv)
         peak = 0; ask (*e, "noteOn(69); 1"); loop (400); check (peak > .005f, "a key of the page plucks the string"); ask (*e, "noteOff(69); 1");
         const auto wav = dir.getChildFile ("open.wav"); const auto json = ask (*e, "(() => { const x = perform(PIECES.find(p => p.id === 'open')); return JSON.stringify({ events: Array.from(x.events), seconds: x.seconds }); })()");
         const auto m = juce::JSON::parse (json); const double s = m["seconds"];
-        check (CremonaProcessor::renderWav (CremonaProcessor::makeScore (m), { 50, 55, 11, 5.6, 20, 85, 25, 30, 0, 75, 100 }, 48000, s, wav)
+        check (CremonaProcessor::renderWav (0, CremonaProcessor::makeScore (m), { 50, 55, 11, 5.6, 20, 85, 25, 30, 0, 75, 100 }, 48000, s, wav)
                && wav.getSize() == 44 + 6 * juce::int64 (std::ceil (s * 48000)), "Export WAV of a piece: " + wav.getFullPathName());
+        // the tabs: the page chooses the instrument of the plugin, and the host that of the page
+        const auto names = dynamic_cast<juce::AudioParameterChoice*> (p.getParameters()[12])->choices;
+        ask (*e, "[...$('#artic').children][0].click(); 1");
+        for (int i = 1; i < names.size(); ++i)
+        {
+            ask (*e, "instrumentTabs[" + juce::String (i) + "].click(); 1"); loop (700);
+            check (p.getParameters()[12]->getCurrentValueAsText() == names[i], "the tab " + names[i] + " chooses it in the plugin");
+            peak = 0; ask (*e, "$('#play').click(); 1"); loop (4000);
+            const auto now = ask (*e, "String(tel && tel[TEL.time])").getFloatValue(), hz = ask (*e, "String(tel[TEL.f0])").getFloatValue();
+            check (peak > .02f && now > 2 && now < 5, names[i] + ": Play sounds, at " + juce::String (now, 2) + " s, " + juce::String (hz, 1) + " Hz, peak " + juce::String (peak.load(), 3));
+            const auto file = dir.getChildFile (names[i].toLowerCase() + ".png"); check (picture (*e, file), "picture: " + file.getFullPathName());
+        }
+        p.getParameters()[12]->setValueNotifyingHost (0); loop (700);
+        check (ask (*e, "instrument.name + ' ' + $('#instruments [aria-pressed=true]').textContent + ' ' + OPEN[0] + ' ' + $('#keys').children.length") == "Violin Violin 55 46", "the host brings the page back to the violin");
+        loop (2500); peak = 0; loop (300); check (peak < .001f, "and stops the piece of the other, " + juce::String (peak.load(), 6));
+        ask (*e, "noteOn(76); 1"); loop (400); check (peak > .005f, "a key of the violin sounds"); ask (*e, "noteOff(76); 1");
         const auto errors = ask (*e, "errors.join(' | ')"); check (errors.isEmpty(), "no error in the page " + errors);
         running = false; audio.join(); e.reset(); loop (100);
     }
