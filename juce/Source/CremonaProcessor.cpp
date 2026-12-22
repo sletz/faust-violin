@@ -16,8 +16,10 @@ constexpr Knob KNOB[10] = {
     { "bow_position", "Bow position", "%", 2, 25, 11 },       { "vibrato_rate", "Vibrato rate", "Hz", 0, 10, 5.6f },
     { "vibrato_depth", "Vibrato depth", "ct", 0, 100, 20 },   { "resonance", "Resonance", "%", 0, 100, 85 },
     { "bow_noise", "Bow noise", "%", 0, 100, 25 },            { "damping", "Damping", "%", 0, 100, 30 },
-    { "reverb", "Reverb", "%", 0, 30, 0 },                    { "volume", "Volume", "%", 0, 100, 75 } };
-enum { FIRE, LOAD_SCORE, STOP };
+    { "reverb", "Reverb", "%", 0, 30, 12 },                   { "volume", "Volume", "%", 0, 100, 75 } };
+enum { FIRE, LOAD_SCORE, LOAD_VOICE, STOP };
+constexpr int NUM_PLAYERS = Stage::PLAYERS;   // the instruments, then the second violin
+Instrument instrumentOf (int player) { return Instrument (player < NUM_INSTRUMENTS ? player : 0); }
 void set (juce::RangedAudioParameter& p, float v)
 {
     const auto n = p.convertTo0to1 (v);
@@ -28,7 +30,7 @@ void set (juce::RangedAudioParameter& p, float v)
 
 CremonaProcessor::CremonaProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      telData (size_t (32 * TEL)), soundData (16384)
+      telData (size_t (128 * FRAME)), soundData (16384)
 {
     for (size_t i = 0; i < 10; ++i)
     {
@@ -40,6 +42,7 @@ CremonaProcessor::CremonaProcessor()
     addParameter (human = new juce::AudioParameterBool ({ "human", 1 }, "Human player", true));
     juce::StringArray names; for (auto& i : INSTRUMENT) names.add (i.name);
     addParameter (instrument = new juce::AudioParameterChoice ({ "instrument", 1 }, "Instrument", names, 0));
+    addParameter (space = new juce::AudioParameterFloat ({ "space", 1 }, "Quartet space", { 0.0f, 100.0f }, 50.0f, juce::AudioParameterFloatAttributes().withLabel ("%")));
     commands.reserve (1024); running.reserve (1024);
     startTimerHz (30);
 }
@@ -54,6 +57,19 @@ void CremonaProcessor::post (Command c)
 }
 void CremonaProcessor::fire (std::vector<std::array<double, 6>> events) { for (auto& e : events) post ({ FIRE, e, {} }); }
 void CremonaProcessor::load (std::shared_ptr<Score> s) { scores.push_back (s); post ({ LOAD_SCORE, {}, std::move (s) }); }
+void CremonaProcessor::loadTogether (std::vector<Part> parts)
+{
+    std::array<Command, size_t (NUM_PLAYERS)> voice;   // no score: that player stops
+    for (int i = 0; i < NUM_PLAYERS; ++i) { voice[size_t (i)].type = LOAD_VOICE; voice[size_t (i)].instrument = i; }
+    for (auto& [player, s, seat] : parts)
+    {
+        if (player < 0 || player >= NUM_PLAYERS) return;
+        scores.push_back (s); voice[size_t (player)].score = s; voice[size_t (player)].a[0] = juce::jlimit (0, 4, seat);
+    }
+    const juce::SpinLock::ScopedLockType lock (commandLock);   // one lock: the audio thread takes them all in the same block
+    if (commands.size() + voice.size() > commands.capacity()) return;
+    for (auto& c : voice) commands.push_back (std::move (c));
+}
 void CremonaProcessor::stop() { post ({ STOP, {}, {} }); }
 void CremonaProcessor::setKnob (int i, double v)
 {
@@ -62,6 +78,7 @@ void CremonaProcessor::setKnob (int i, double v)
 }
 void CremonaProcessor::setArticulation (int i) { set (*articulation, float (i)); }
 void CremonaProcessor::setInstrument (int i) { set (*instrument, float (i)); }
+void CremonaProcessor::setSpace (double v) { set (*space, float (v)); }
 
 std::shared_ptr<Score> CremonaProcessor::makeScore (const juce::var& m)
 {
@@ -76,19 +93,26 @@ std::shared_ptr<Score> CremonaProcessor::makeScore (const juce::var& m)
     return s;
 }
 
-bool CremonaProcessor::renderWav (int which, std::shared_ptr<Score> score, const std::array<double, NUM_KNOBS>& p, double sr, double seconds, const juce::File& file)
+bool CremonaProcessor::renderWav (const std::vector<Part>& parts, const std::array<double, NUM_KNOBS>& p, double room, double sr, double seconds, const juce::File& file)
 {
-    auto e = std::make_unique<Engine> (sr, Instrument (which));
-    e->setParams (p.data()); e->load (std::move (score), 0);
+    std::vector<std::pair<size_t, std::unique_ptr<Engine>>> players; Stage scene (sr); scene.space (juce::jlimit (0.0, 100.0, room));
+    for (auto& [player, score, seat] : parts)
+    {
+        if (player < 0 || player >= NUM_PLAYERS) return false;
+        scene.seat (player, juce::jlimit (0, 4, seat));
+        players.push_back ({ size_t (player), std::make_unique<Engine> (sr, instrumentOf (player)) });
+        players.back().second->setParams (p.data()); players.back().second->load (score, 0);
+    }
     const int n = int (std::ceil (seconds * sr)); const double fade = sr * .02;
     juce::MemoryOutputStream out (size_t (44 + n * 6));
     auto text = [&out] (const char* s) { out.write (s, 4); };
     text ("RIFF"); out.writeInt (36 + n * 6); text ("WAVE"); text ("fmt "); out.writeInt (16); out.writeShort (1); out.writeShort (2);
     out.writeInt (int (sr)); out.writeInt (int (sr) * 6); out.writeShort (6); out.writeShort (24); text ("data"); out.writeInt (n * 6);
-    float c[2][Engine::BLOCK];
+    float c[2][Engine::BLOCK]; auto in = std::make_unique<Stage::Inputs> (Stage::Inputs {});
     for (int i = 0; i < n; i += Engine::BLOCK)
     {
-        e->render (c[0], c[1], Engine::BLOCK);
+        for (auto& [player, e] : players) e->render ((*in)[player][0].data(), (*in)[player][1].data(), Engine::BLOCK);
+        scene.render (*in, c[0], c[1], Engine::BLOCK);
         for (int j = 0; j < Engine::BLOCK && i + j < n; ++j) for (auto& ch : c)
         {
             const int x = int (std::floor (double (ch[j]) * std::min (1.0, (n - i - j) / fade) * 8388607 + .5));   // Math.round
@@ -106,7 +130,7 @@ std::vector<std::byte> CremonaProcessor::live()
     f[13] = human->get() ? 100.0f : 0.0f; f[14] = float (articulation->getIndex());
     const int keys = numHeldShown; f[15] = float (keys);
     for (int i = 0; i < keys; ++i) f[size_t (16 + i)] = float (heldShown[size_t (i)].load());
-    f[32] = float (instrument->getIndex());
+    f[32] = float (instrument->getIndex()); f[33] = space->get();
     auto take = [&f] (juce::AbstractFifo& fifo, const std::vector<float>& data, int width)
     {
         const auto r = fifo.read (fifo.getNumReady());
@@ -114,7 +138,7 @@ std::vector<std::byte> CremonaProcessor::live()
             f.insert (f.end(), data.begin() + at * width, data.begin() + (at + n) * width);
         return float (r.blockSize1 + r.blockSize2);
     };
-    f[0] = take (telFifo, telData, TEL); f[1] = take (soundFifo, soundData, 1);
+    f[0] = take (telFifo, telData, FRAME); f[1] = take (soundFifo, soundData, 1);
     std::vector<std::byte> bytes (f.size() * 4);
     std::memcpy (bytes.data(), f.data(), bytes.size());
     return bytes;
@@ -131,25 +155,34 @@ void CremonaProcessor::timerCallback()
 void CremonaProcessor::prepareToPlay (double sampleRate, int)
 {
     engines.clear();
-    for (int i = 0; i < NUM_INSTRUMENTS; ++i) engines.push_back (std::make_unique<Engine> (sampleRate, Instrument (i)));
+    for (int i = 0; i < NUM_PLAYERS; ++i) engines.push_back (std::make_unique<Engine> (sampleRate, instrumentOf (i)));
+    stage = std::make_unique<Stage> (sampleRate);
     playing = instrument->getIndex(); engine = engines[size_t (playing)].get();
-    period = juce::roundToInt (sampleRate / 60); wait = 0; numHeld = 0; numHeldShown = 0;
+    period = juce::roundToInt (sampleRate / 60); wait = 0; numHeld = 0; numHeldShown = 0; together = false;
     taken.fill (-1);
 }
-void CremonaProcessor::reset() { if (engine != nullptr) { allOff(); for (auto& e : engines) e->stop(); } }
+void CremonaProcessor::reset() { if (engine != nullptr) { allOff(); for (auto& e : engines) e->stop(); together = false; } }
 
 bool CremonaProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo() || l.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
 }
 
-// Another tab: the keys are released, a piece stops, and the instrument that is left rings out
+// The piece of the instrument that is played, or of the quartet
+void CremonaProcessor::stopPiece()
+{
+    if (together) { for (auto& e : engines) e->stop(); } else engine->stop();
+    together = false;
+}
+
+// Another tab: the keys are released, a piece stops, and the instrument that is left rings out.
+// A quartet goes on if the new instrument plays in it.
 void CremonaProcessor::takeInstrument()
 {
     const int i = instrument->getIndex();
     if (i == playing) return;
     allOff(); if (handMode) engine->fire (HAND, 0, .11, .5, 0);
-    engine->stop();
+    if (! together || engines[size_t (i)]->time() < 0) stopPiece();
     playing = i; engine = engines[size_t (i)].get();
 }
 
@@ -162,12 +195,18 @@ void CremonaProcessor::takeCommands()
     }
     for (auto& c : running)
     {
+        if (c.type == LOAD_VOICE)
+        {
+            auto& e = *engines[size_t (c.instrument)]; numHeld = 0; together = true;
+            if (c.score != nullptr) { stage->seat (c.instrument, int (c.a[0])); e.load (c.score, .06); } else e.stop();   // who stops rings out at its place
+            continue;
+        }
         if (c.instrument != playing) continue;   // sent before the tab changed: that instrument has been stopped
         switch (c.type)
         {
-            case FIRE: engine->fire (int (c.a[0]), c.a[1], c.a[2], c.a[3], c.a[4], c.a[5]); break;
-            case LOAD_SCORE: numHeld = 0; engine->load (c.score, .06); break;   // scores still holds the one it replaces
-            default: engine->stop(); break;
+            case FIRE: if (! together) stage->clear(); engine->fire (int (c.a[0]), c.a[1], c.a[2], c.a[3], c.a[4], c.a[5]); break;
+            case LOAD_SCORE: numHeld = 0; if (together) stopPiece(); stage->clear(); engine->load (c.score, .06); break;   // scores still holds the one it replaces
+            default: stopPiece(); break;
         }
     }
     running.clear();
@@ -178,6 +217,7 @@ void CremonaProcessor::takeParameters()
     auto changed = [this] (size_t i, float v) { if (taken[i] == v) return false; taken[i] = v; return true; };
     for (size_t i = 0; i < 10; ++i) if (changed (i, knobs[i]->get())) for (auto& e : engines) e->setParam (int (i), double (taken[i]));
     if (changed (10, human->get() ? 100.0f : 0.0f)) for (auto& e : engines) e->setParam (10, double (taken[10]));
+    stage->space (space->get());
     const bool first = taken[11] < 0;
     if (changed (11, float (articulation->getIndex())))
     { artic = int (taken[11]); if (! first || artic == 1) engine->fire (TREM, artic == 1 ? 11 : 0); }
@@ -189,7 +229,8 @@ void CremonaProcessor::noteOn (int m, double velocity)
     const auto end = held.begin() + numHeld;
     const int low = INSTRUMENT[playing].low;
     if (m < low || m >= low + KEYS || std::find (held.begin(), end, m) != end || numHeld == int (held.size())) return;
-    if (engine->time() >= 0) engine->stop();
+    if (engine->time() >= 0) stopPiece();
+    if (! together) stage->clear();
     const int prev = numHeld ? held[size_t (numHeld - 1)] : -1;
     held[size_t (numHeld++)] = m;
     const double glide = .025 + .004 * std::abs (m - (prev < 0 ? m : prev));
@@ -231,28 +272,33 @@ void CremonaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     if (engine == nullptr) { buffer.clear(); return; }
     takeInstrument(); takeCommands(); takeParameters();
     auto next = midiMessages.cbegin(); const auto end = midiMessages.cend();
-    float L[Engine::BLOCK], R[Engine::BLOCK];
+    float L[Engine::BLOCK], R[Engine::BLOCK]; Stage::Inputs in;
     for (int i = 0; i < n;)
     {
         for (; next != end && (*next).samplePosition <= i; ++next) midi ((*next).getMessage());
         int m = std::min (n - i, Engine::BLOCK);
         if (next != end) m = std::min (m, (*next).samplePosition - i);
         // as the page's worklet: the telemetry at the end of the block that completes a period
-        const bool post = wait - m <= 0;
-        engine->render (L, R, m, post);
-        for (auto& e : engines) if (e.get() != engine && ! e->idle())
+        const bool post = wait - m <= 0, shown = editors > 0;
+        auto watched = [&] (size_t p) { return engines[p].get() == engine || (together && shown && ! engines[p]->idle()); };   // the page shows the four of a quartet
+        for (size_t p = 0; p < engines.size(); ++p)
         {
-            float l[Engine::BLOCK], r[Engine::BLOCK]; e->render (l, r, m);
-            for (int k = 0; k < m; ++k) { L[k] += l[k]; R[k] += r[k]; }
+            auto& e = *engines[p]; auto& [l, r] = in[p];
+            if (&e == engine || ! e.idle()) e.render (l.data(), r.data(), m, post && watched (p));
+            else { std::fill_n (l.begin(), m, 0.0f); std::fill_n (r.begin(), m, 0.0f); }
         }
-        const bool shown = editors > 0;
+        stage->render (in, L, R, m);
         if ((wait -= m) <= 0)
         {
             wait += period;
-            const auto& t = engine->telemetry (1.0 / 60);
-            if (shown && telFifo.getFreeSpace() > 0)
-                telFifo.write (1).forEach ([&] (int at) { std::copy (t.begin(), t.end(), telData.begin() + at * TEL); });
+            for (size_t p = 0; p < engines.size(); ++p) if (watched (p))
+            {
+                const auto& t = engines[p]->telemetry (1.0 / 60);
+                if (shown && telFifo.getFreeSpace() > 0)
+                    telFifo.write (1).forEach ([&] (int at) { std::copy (t.begin(), t.end(), telData.begin() + at * FRAME); telData[size_t (at * FRAME + TEL)] = float (p); });
+            }
         }
+        if (together && std::none_of (engines.begin(), engines.end(), [] (auto& e) { return e->time() >= 0; })) together = false;   // the end of the piece
         if (shown) { int k = 0; soundFifo.write (m).forEach ([&] (int at) { soundData[size_t (at)] = .5f * (L[k] + R[k]); ++k; }); }
         if (buffer.getNumChannels() > 1) { buffer.copyFrom (0, i, L, m); buffer.copyFrom (1, i, R, m); }
         else if (buffer.getNumChannels() == 1) { buffer.copyFrom (0, i, L, m, .5f); buffer.addFrom (0, i, R, m, .5f); }

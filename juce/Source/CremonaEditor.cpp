@@ -34,6 +34,7 @@ juce::WebBrowserComponent::Options CremonaEditor::options()
         .withEventListener ("cremona", [this] (const juce::var& m) { message (m); })
         .withEventListener ("artic", [this] (const juce::var& i) { processor.setArticulation (juce::jlimit (0, 2, int (i))); })
         .withEventListener ("instrument", [this] (const juce::var& i) { processor.setInstrument (int (i)); })
+        .withEventListener ("space", [this] (const juce::var& v) { processor.setSpace (double (v)); })
         .withEventListener ("hand", [this] (const juce::var& on) { processor.setHand (bool (on)); })
         .withEventListener ("midi", [this] (const juce::var&) { midiSettings(); })
         .withEventListener ("ready", [this] (const juce::var&) { ready = true; midiSource(); })
@@ -54,6 +55,12 @@ void CremonaEditor::message (const juce::var& m)
     if (auto* p = m["params"].getArray())
         for (int i = 0; i < juce::jmin (p->size(), CremonaProcessor::NUM_KNOBS); ++i) processor.setKnob (i, double ((*p)[i]));
     if (m.hasProperty ("events")) processor.load (CremonaProcessor::makeScore (m));
+    if (auto* voices = m["together"].getArray())
+    {
+        std::vector<CremonaProcessor::Part> parts;
+        for (auto& v : *voices) parts.push_back ({ int (v["player"]), CremonaProcessor::makeScore (v), int (v["seat"]) });
+        processor.loadTogether (std::move (parts));
+    }
     if (bool (m["stop"])) processor.stop();
     if (auto* f = m["fire"].getArray())
     {
@@ -71,12 +78,15 @@ void CremonaEditor::exportWav (const juce::var& m)
 {
     std::array<double, CremonaProcessor::NUM_KNOBS> knobs {};
     for (int i = 0; i < CremonaProcessor::NUM_KNOBS; ++i) knobs[size_t (i)] = double (m["params"][i]);
-    const double seconds = juce::jlimit (0.0, 600.0, double (m["seconds"])), sr = processor.getSampleRate() > 0 ? processor.getSampleRate() : 48000.0;
+    const double seconds = juce::jlimit (0.0, 600.0, double (m["seconds"])), sr = processor.getSampleRate() > 0 ? processor.getSampleRate() : 48000.0, room = double (m["space"]);
+    std::vector<CremonaProcessor::Part> parts;
+    if (auto* voices = m["together"].getArray()) for (auto& v : *voices) parts.push_back ({ int (v["player"]), CremonaProcessor::makeScore (v), int (v["seat"]) });
+    else parts.push_back ({ int (m["instrument"]), CremonaProcessor::makeScore (m), 0 });
     const auto name = juce::File::createLegalFileName (m["name"].toString());
     chooser = std::make_unique<juce::FileChooser> ("Export WAV",
         juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (name), "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
-        [this, instrument = int (m["instrument"]), score = CremonaProcessor::makeScore (m), knobs, seconds, sr] (const juce::FileChooser& c)
+        [this, parts, knobs, room, seconds, sr] (const juce::FileChooser& c)
         {
             juce::Component::SafePointer<CremonaEditor> safe (this);
             auto done = [safe] (bool ok)
@@ -87,7 +97,7 @@ void CremonaEditor::exportWav (const juce::var& m)
             };
             const auto file = c.getResult();
             if (file == juce::File()) return done (true);
-            pool.addJob ([=] { const bool ok = CremonaProcessor::renderWav (instrument, score, knobs, sr, seconds, file);
+            pool.addJob ([=] { const bool ok = CremonaProcessor::renderWav (parts, knobs, room, sr, seconds, file);
                                juce::MessageManager::callAsync ([=] { done (ok); }); });
         });
 }

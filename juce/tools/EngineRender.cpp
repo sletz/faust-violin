@@ -53,7 +53,7 @@ int main (int argc, char** argv)
                 e->render (l, r, n, a[1] != 0);
                 std::fwrite (l, 4, size_t (n), out); std::fwrite (r, 4, size_t (n), out); std::fflush (out); break;
             }
-            case 6: get (a, 1); std::fwrite (e->telemetry (a[0]).data(), 4, TEL_SIZE, out); std::fflush (out); break;
+            case 6: get (a, 1); std::fwrite (e->telemetry (a[0]).data(), sizeof (TelValue), TEL_SIZE, out); std::fflush (out); break;
             case 7: { const float o = float (e->overflow); std::fwrite (&o, 4, 1, out); std::fflush (out); break; }
             default: return 3;
         }

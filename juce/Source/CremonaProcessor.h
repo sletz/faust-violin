@@ -8,29 +8,34 @@
 #include <memory>
 #include <vector>
 
-namespace cremona { class Engine; struct Score; }
+namespace cremona { class Engine; class Stage; struct Score; }
 
 class CremonaProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     static constexpr int NUM_KNOBS = 11, TEL = 40 + 4 * 48, HEADER = 40;   // the ten knobs and Human player; Violin.telemetry
+    static constexpr int FRAME = TEL + 1;    // a frame of telemetry and its player
     CremonaProcessor();
     ~CremonaProcessor() override;
 
     //============================ What the page asks (message thread) =========
     void fire (std::vector<std::array<double, 6>> events);
     void load (std::shared_ptr<cremona::Score>);
+    // a player, the index of its engine (an instrument, or the second violin after them), what it plays, and its place in a quartet
+    struct Part { int player = 0; std::shared_ptr<cremona::Score> score; int seat = 0; };
+    void loadTogether (std::vector<Part>);   // a quartet
     void stop();
     void setHand (bool on) { handMode = on; }
     void setKnob (int i, double v);          // the value of the page, as its own setParam
     void setArticulation (int i);
     void setInstrument (int i);              // the tab of the page
+    void setSpace (double percent);          // the room around a quartet
     static std::shared_ptr<cremona::Score> makeScore (const juce::var& message);
     // Violin.render of a piece, as the page's Export WAV: 24-bit stereo, a 20 ms fade at the end
-    static bool renderWav (int instrument, std::shared_ptr<cremona::Score>, const std::array<double, NUM_KNOBS>& knobs, double sampleRate,
+    static bool renderWav (const std::vector<Part>&, const std::array<double, NUM_KNOBS>& knobs, double space, double sampleRate,
                            double seconds, const juce::File&);
-    // live.bin: HEADER floats (telemetry frames, samples, sample rate, knobs, articulation, keys held by MIDI, instrument),
-    // then the frames of telemetry and the sound since the last call
+    // live.bin: HEADER floats (telemetry frames, samples, sample rate, knobs, articulation, keys held by MIDI, instrument, space),
+    // then the frames of telemetry, each followed by its player (all those of a quartet, else the instrument), and the sound since the last call
     std::vector<std::byte> live();
     std::atomic<int> editors { 0 };
 
@@ -66,15 +71,19 @@ private:
     void noteOn (int m, double velocity);
     void noteOff (int m);
     void allOff();
+    void stopPiece();
 
     std::array<juce::AudioParameterFloat*, 10> knobs {};
+    juce::AudioParameterFloat* space;
     juce::AudioParameterBool* human;
     juce::AudioParameterChoice *articulation, *instrument;
 
-    // one engine per instrument: the one being played, and those left while they ring out
+    // one engine per instrument, and the second violin of the quartets: the one being played, and those left while they ring out
     std::vector<std::unique_ptr<cremona::Engine>> engines;
     cremona::Engine* engine = nullptr;
     int playing = 0;                         // the index of engine
+    bool together = false;                   // several engines play the voices of a piece
+    std::unique_ptr<cremona::Stage> stage;   // their places; without one, a player goes through it unchanged
     std::array<float, 12> taken {};          // the values of the parameters last given to the engine
     int artic = 0, wait = 0, period = 800;
     std::array<int, 16> held {}; int numHeld = 0;
@@ -86,7 +95,7 @@ private:
 
     std::atomic<float> depthFromMidi { -1 }; // CC 1 on its way to its parameter
     std::array<std::atomic<int>, 16> heldShown {}; std::atomic<int> numHeldShown { 0 };
-    juce::AbstractFifo telFifo { 32 }, soundFifo { 16384 };
+    juce::AbstractFifo telFifo { 128 }, soundFifo { 16384 };
     std::vector<float> telData, soundData;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CremonaProcessor)

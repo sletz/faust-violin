@@ -23,7 +23,8 @@ make check-robust # faustcheck 0.4 or later (python3 -m pip install faustcheck):
 make tables       # rewrite dsp/*_tables.lib from reference/index.html
 make presets      # rewrite presets/presets.json from reference/index.html
 make web          # web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html (from reference/index.html)
-make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 30 cases per instrument
+make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 32 to 66 cases per instrument
+make stage-check  # the places of a quartet (dsp/stage.dsp): levels, delays, a player alone unchanged; part of web-check
 make web-serve    # serve the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp          # generated/<instrument>.cpp with faust-rs
 make juce JUCE_DIR=~/JUCE   # AU, VST3 and standalone in juce/build
@@ -121,6 +122,25 @@ with `-ffp-contract=off`. The notes of the host in
    `faustcheck.json`, `scripts/page/pieces.js`, `INSTRUMENT` in
    `juce/Source/CremonaEngine.h`, `juce/CMakeLists.txt` and
    `juce/tools/Snapshot.mm` (`low`), in the same order everywhere.
+12. **The quartets** (`QUARTETS` in `scripts/page/pieces.js`) are pieces with
+   `ensemble: true` and one voice in the list of each instrument that plays,
+   so `make web-check` and `make juce-check` cover each voice. The second
+   violin has no tab: its voices are pieces `<id>-2` of the violin, in a group
+   that the list does not show, and its engine comes after those of the
+   instruments (`second` in `scripts/page/instruments.js`, `NUM_PLAYERS` in
+   the plugin). The page starts them in `quartet()`, the plugin in
+   `loadTogether`, in one block. The `ensemble` lines of `PERFORMANCE` in
+   `scripts/family.mjs` keep the voices together and in tune, the solos keep
+   the original's gestures note for note; a change there is measured in cents,
+   note by note. The places in the stereo image and the gain of the sum are in
+   `dsp/stage.dsp`, with the room around them (`space`), for both; the order
+   of `parts` in `QUARTETS` is that of the seats, from left to right. Its
+   inputs follow `everyone` in the page and the engines of the plugin. Without
+   a seat it must stay the identity, bit for bit (`make stage-check`). The
+   concert view is `scripts/page/quartet.js`: a view without an instrument of
+   its own, the room, draws those of the players; each needs the telemetry of
+   its engine (`tel` of the player in the page, the number that ends each
+   frame of `live.bin` in the plugin).
 
 ## Git
 

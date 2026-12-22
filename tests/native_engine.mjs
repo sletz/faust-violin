@@ -17,16 +17,16 @@ export class NativeEngine {
     this.send(0, fs, INSTRUMENTS[instrument].index);
   }
   send(...v) { const b = Buffer.from(Float64Array.from(v).buffer); for (let i = 0; i < b.length;) i += writeSync(this.in, b, i); }
-  read(n) {
-    const b = Buffer.alloc(4 * n);
+  read(n, Type = Float32Array) {
+    const b = Buffer.alloc(Type.BYTES_PER_ELEMENT * n);
     for (let i = 0; i < b.length;) { const k = readSync(this.out, b, i, b.length - i); if (!k) throw new Error("engine-render stopped"); i += k; }
-    return new Float32Array(b.buffer, b.byteOffset, n);
+    return new Type(b.buffer, b.byteOffset, n);
   }
   setParams(p) { this.send(1, ...Array.from({ length: 11 }, (_, i) => p[i] ?? 100)); }
   fire(type, a = 0, b = 0, c = 0, d = -1, e = 0) { this.send(2, type, a, b, c, d, e); }
   load(events, delay = .06, track = null) { this.send(3, delay, events.length, track?.length ?? 0); this.send(...events); if (track) this.send(...track); }
   stop() { this.send(4); }
   render(L, R, n, tel = false) { this.send(5, n, tel ? 1 : 0); const x = this.read(2 * n); L.set(x.subarray(0, n)); R.set(x.subarray(n)); }
-  telemetry(dt) { this.send(6, dt); return this.read(TEL_SIZE); }
+  telemetry(dt) { this.send(6, dt); return this.read(TEL_SIZE, Float64Array); } // CREMONA_TEL=double
   close() { this.send(7); this.overflow = this.read(1)[0]; closeSync(this.in); closeSync(this.out); }
 }

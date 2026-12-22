@@ -1,0 +1,43 @@
+// ── The hall. The concert view, which hides the knobs, has a slider for the reverb of the players, and for a quartet one for the room
+// around the four (space, dsp/stage.dsp). ──
+let setSpace = v => { space = v; mix?.port.postMessage({ space }); };
+const hall = (() => {
+  const REVERB = 8, input = { reverb: $('#reverb input'), space: $('#space input') }, seen = {};
+  input.reverb.oninput = () => setParam(REVERB, +input.reverb.value); input.space.oninput = () => setSpace(+input.space.value);
+  for (const i of Object.values(input)) i.onchange = () => i.blur(); // the letters are the keys of the piano
+  const show = (name, v) => { if (seen[name] === v) return; seen[name] = v; input[name].value = v; $(`#${name} output`).textContent = `${Math.round(v)}%`; };
+  return { show() { show('reverb', params[REVERB]); show('space', space); $('#space').hidden = !selected?.ensemble; } };
+})();
+
+// ── The concert view of a quartet: its four players in one picture, from left to right in the places they have in the sound (dsp/stage.dsp).
+// Each is the 3D view of its instrument, moved by its own engine; the room has the camera, the floor and the light. ──
+const concert = (() => {
+  const GAP = 4.15, FLOOR = -.77; // between two players, and the height of the floor, in the units of the 3D view
+  // The violins would be half as long as the cello, and the bass one and a half times: half of that difference is shown
+  const sizeOf = i => Math.sqrt(i.stage.size / INSTRUMENTS.cello.stage.size);
+  const shot = (yaw, pitch, dist, x = -.35) => ({ yaw: Math.PI / 2 + yaw, pitch, dist, target: [x, 0, .4], ap: 10, focus: [-.5, .3, 0] });
+  const shots = { wide: shot(0, 1.42, 21.6), bridge: shot(-.13, 1.2, 20.8), fingers: shot(.13, 1.12, 20.4), player: shot(0, .95, 20) }; // the four are in each
+  const box = make('div', document.body); box.id = 'players'; const labels = [0, 1, 2, 3].map(() => make('span', box));
+  let room = null, piece = null, seats = [];
+  const wanted = () => { const p = current ? current.piece : selected; return has3D && document.body.classList.contains('concert') && p?.ensemble ? p : null; };
+  function sit4(p) {
+    const places = placesOf(p), order = everyone.map((of, i) => ({ of, seat: places[i] })).filter(s => s.seat).sort((a, b) => a.seat - b.seat);
+    return order.map(({ of, seat }) => {
+      const size = sizeOf(of), z = -(seat - 2.5) * GAP; // the camera is over the floor, the scrolls at the top: z goes to the left
+      return { of, view: viewOf(of).player, at: [-.6 * (1 - size), FLOOR - (of.stage.back - .167) * size, z, size], name: of === second ? 'Second violin' : !QUARTETS.find(q => q.id === p.id).parts.bass && of.id === 'violin' ? 'First violin' : of.name };
+    });
+  }
+  return {
+    // Which view is on the screen: that of the tab, or the room
+    follow() {
+      const p = wanted(); if (p && p.id !== piece?.id) seats = sit4(p); piece = p;
+      if (p && !room) { room = makeStage({ ...INSTRUMENTS.cello.stage, open: INSTRUMENTS.cello.open, back: FLOOR + .167, room: { floor: .5, light: [5.6, 11], aspect: 1.72, shots } }); room.init(stage); }
+      const want = p ? room : viewOf(instrument), on = $('#vib').getAttribute('aria-pressed') === 'true'; if (p) for (const s of seats) s.of.view.vibration(on);
+      if (Stage === want) return;
+      Stage = want; Stage.vibration(on); camera(document.body.classList.contains('concert') ? 'auto' : 'wide'); layout();
+    },
+    players: now => piece ? seats.map(s => ({ view: s.view, at: s.at, t: s.of.tel && now - s.of.telAt < 400 ? s.of.tel : null })) : undefined,
+    places: () => piece ? seats.map(s => { const [x, y] = room.at([2.05, FLOOR, s.at[2] - (s.of.stage.endpin ? .5 : 0)]); return { name: s.name, x: (1 + x) / 2, y: (1 - y) / 2 }; }) : [],
+    names() { const on = !!piece && !film; box.classList.toggle('on', on); if (on) this.places().forEach((n, i) => { labels[i].textContent = n.name; labels[i].style.left = 100 * n.x + '%'; labels[i].style.top = 100 * n.y + '%'; }); },
+  };
+})();

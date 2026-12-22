@@ -116,6 +116,18 @@ const PERFORMANCE = [
   ['notes[i].midi + player.centre[j]', 'notes[i].midi + shift + player.centre[j]'],
   ['EV.NOTE, q.midi, q.slur,', 'EV.NOTE, q.midi + shift, q.slur,'],
   ['Math.abs(d.midi - q.midi)', 'Math.abs(d.midi + OPEN[0] - 55 - q.midi)'],
+  ['T = plain * (1 + human * (', 'T = plain * (1 + (piece.ensemble ? 0 : human) * ('], // the voices of a quartet stay together
+  // and in tune together: alone, a note is up to 3 cents off and keeps a third of the intonation of the recorded note, which can be 20 cents off.
+  // In a quartet it is centred on its pitch, with the vibrato and half of the drift of the recording; 2 cents make up for the friction's flattening.
+  // The vibrato comes in between .1 and .3 s: the recorded ones start downwards, and the start of a note sounded up to 19 cents low.
+  ['n + human * rnd() * (T < .16 ? .10 : .06)', 'n + human * rnd() * (piece.ensemble ? 0 : T < .16 ? .10 : .06)'],
+  ['line.push({ at: on,', 'line.push({ ensemble: piece.ensemble, at: on,'],
+  ['quick = clamp((len - 12) / 25, 0, 1); let mean = 0;\n', `quick = clamp((len - 12) / 25, 0, 1); let mean = 0, middle = 0, sway = 0, sum = 0;
+    const enter = u => clamp((u - 10) / 20, 0, 1), read = u => d.at + (u > last ? (u = (u - last) % (2 * span)) < span ? last - u : turn + u - span : u);
+    if (q.ensemble) { for (let u = 0; u < len; u++) { middle += player.centre[read(u)] / len; sway += enter(u) * player.vibrato[read(u)]; sum += enter(u); } sway /= sum || 1; }
+`],
+  ['track[o + 1] = player.vibrato[j] *', 'track[o + 1] = (q.ensemble ? enter(k - s) : 1) * (player.vibrato[j] - sway) *'],
+  ['clamp(player.centre[j] - .7 * d.tune, -.22, .16)', '(q.ensemble ? clamp(.5 * (player.centre[j] - middle), -.1, .1) + .02 : clamp(player.centre[j] - .7 * d.tune, -.22, .16))'],
 ];
 export function familyPerformance(script) {
   const pieces = readFileSync(join(ROOT, 'scripts', 'page', 'pieces.js'), 'utf8');

@@ -24,11 +24,19 @@
 
 #include "bass_dsp.h"
 #include "cello_dsp.h"
+#include "stage_dsp.h"
 #include "viola_dsp.h"
 #include "violin_dsp.h"
 
 namespace cremona
 {
+// The telemetry is in single precision, as the original's. make juce-check has it in double: the shape of a string at rest is so small that
+// one rounding of its sums in single precision is more than a millionth of it, and falls on either side
+#ifndef CREMONA_TEL
+ #define CREMONA_TEL float
+#endif
+using TelValue = CREMONA_TEL;
+
 // Constants of the original model. SIZE, here only the lines rebuilt for the display, is the bass's: the violin needs a quarter of it
 constexpr int SIZE = 8192, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7, NUM_KNOBS = 11;
 // The instruments (scripts/family.mjs, in its order, the one of the tabs): the lowest of their KEYS keys, the one of --time
@@ -54,6 +62,65 @@ struct Score
         for (size_t k = 3; k < track.size(); k += TRACK, ++n) sum += track[k];
         evenness = n ? sum / double (n) : 1;
     }
+};
+
+// The controls of the generated class, by group and label
+struct Zones : UI
+{
+    std::vector<std::string> boxes; std::unordered_map<std::string, double*> zones;
+    double* get (const std::string& key) const { return zones.at (key); }
+    void add (const char* label, double* z)
+    {
+        auto key = (boxes.empty() ? std::string() : boxes.back()) + "/" + label;
+        for (auto& c : key) if (c == ' ') c = '_';
+        zones[key] = z;
+    }
+    void openTabBox (const char* l) override { openVerticalBox (l); }
+    void openHorizontalBox (const char* l) override { openVerticalBox (l); }
+    void openVerticalBox (const char* l) override { std::string s (l); for (auto& c : s) if (c == ' ') c = '_'; boxes.push_back (s); }
+    void closeBox() override { boxes.pop_back(); }
+    void addButton (const char* l, double* z) override { add (l, z); }
+    void addCheckButton (const char* l, double* z) override { add (l, z); }
+    void addVerticalSlider (const char* l, double* z, double, double, double, double) override { add (l, z); }
+    void addHorizontalSlider (const char* l, double* z, double, double, double, double) override { add (l, z); }
+    void addNumEntry (const char* l, double* z, double, double, double, double) override { add (l, z); }
+    void addHorizontalBargraph (const char*, double*, double, double) override {}
+    void addVerticalBargraph (const char*, double*, double, double) override {}
+    void addSoundfile (const char*, const char*, Soundfile**) override {}
+    void declare (double*, const char*, const char*) override {}
+};
+
+// The places of the players of a quartet (dsp/stage.dsp): one stereo input per player, the instruments then the second violin.
+// Without a place (0), a player goes through unchanged
+class Stage
+{
+public:
+    static constexpr int PLAYERS = NUM_INSTRUMENTS + 1, BLOCK = 128;
+    using Inputs = std::array<std::array<std::array<float, size_t (BLOCK)>, 2>, size_t (PLAYERS)>;   // player, channel, sample
+
+    explicit Stage (double sampleRate)
+    {
+        model.init (int (sampleRate));
+        Zones z; model.buildUserInterface (&z);
+        for (size_t p = 0; p < size_t (PLAYERS); ++p) seats[p] = z.get ("Cremona_Stage/seat" + std::to_string (p));
+        room = z.get ("Cremona_Stage/space");
+    }
+    void seat (int player, int place) { *seats[size_t (player)] = place; }   // 0 none, 1 to 4 from left to right
+    void clear() { for (auto* s : seats) *s = 0; }
+    void space (double percent) { *room = percent; }   // how much of the room is heard around the players who have a place
+    void render (const Inputs& players, float* L, float* R, int n)
+    {
+        double* ins[2 * PLAYERS]; double* outs[2] = { out[0].data(), out[1].data() };
+        for (size_t c = 0; c < in.size(); ++c) { std::copy_n (players[c / 2][c % 2].begin(), n, in[c].begin()); ins[c] = in[c].data(); }
+        model.compute (n, ins, outs);
+        for (int k = 0; k < n; ++k) { L[k] = float (out[0][size_t (k)]); R[k] = float (out[1][size_t (k)]); }
+    }
+
+private:
+    stage_dsp model;
+    std::array<double*, size_t (PLAYERS)> seats {}; double* room = nullptr;
+    std::array<std::array<double, size_t (BLOCK)>, size_t (2 * PLAYERS)> in {};
+    std::array<std::array<double, size_t (BLOCK)>, 2> out {};
 };
 
 class Engine
@@ -143,23 +210,23 @@ public:
 
     // Violin.telemetry: the state at the end of the last block; the DSP added the
     // energy of the modes at its last sample if render() was asked for it
-    const std::array<float, TEL_SIZE>& telemetry (double dt)
+    const std::array<TelValue, TEL_SIZE>& telemetry (double dt)
     {
         auto& t = tel; const auto& v = last; const size_t lead = size_t (v[O_LEAD]);
         strobe = std::fmod (strobe + dt * .55, 1.0); wantShape = 15;
         const double gate = v[O_GATE], hand = v[O_HAND];
-        t[T_F0] = gate != 0 || hand != 0 || time() >= 0 || v[O_LEVEL] > .004 ? float (v[O_F0 + lead]) : 0;
-        t[T_TIME] = float (time()); t[T_LEAD] = float (lead); t[T_V] = float (v[O_V2]); t[T_FORCE] = float (v[O_LASTN]);
-        t[T_BETA] = float (v[O_LASTBETA] != 0 ? v[O_LASTBETA] : .11); t[T_BOW] = float (v[O_BOWPOS]);
-        t[T_GATE] = gate != 0 || hand != 0 ? 1 : 0; t[T_LEVEL] = float (v[O_LEVEL]); t[T_COUNT] = float (v[O_STROKES]);
+        t[T_F0] = gate != 0 || hand != 0 || time() >= 0 || v[O_LEVEL] > .004 ? TelValue (v[O_F0 + lead]) : 0;
+        t[T_TIME] = TelValue (time()); t[T_LEAD] = TelValue (lead); t[T_V] = TelValue (v[O_V2]); t[T_FORCE] = TelValue (v[O_LASTN]);
+        t[T_BETA] = TelValue (v[O_LASTBETA] != 0 ? v[O_LASTBETA] : .11); t[T_BOW] = TelValue (v[O_BOWPOS]);
+        t[T_GATE] = gate != 0 || hand != 0 ? 1 : 0; t[T_LEVEL] = TelValue (v[O_LEVEL]); t[T_COUNT] = TelValue (v[O_STROKES]);
         for (size_t i = 0; i < 4; ++i)
         {
-            t[T_WEIGHT + i] = float (v[O_WT + i] * v[O_FE]); t[T_PITCH + i] = float (v[O_PITCH + i]);
-            t[T_ENERGY + i] = float (std::sqrt (v[O_ENERGY + i]));
+            t[T_WEIGHT + i] = TelValue (v[O_WT + i] * v[O_FE]); t[T_PITCH + i] = TelValue (v[O_PITCH + i]);
+            t[T_ENERGY + i] = TelValue (std::sqrt (v[O_ENERGY + i]));
         }
-        for (size_t i = 0; i < 12; ++i) t[T_MODES + i] = float (v[O_BANDS + i]);
+        for (size_t i = 0; i < 12; ++i) t[T_MODES + i] = TelValue (v[O_BANDS + i]);
         // not in the original: pressure, speed, vibrato extent, vibrato, as the player plays them (the page's Gestures)
-        for (size_t i = 0; i < 4; ++i) t[T_PLAYER + i] = float (v[O_PLAYER + i]);
+        for (size_t i = 0; i < 4; ++i) t[T_PLAYER + i] = TelValue (v[O_PLAYER + i]);
         return t;
     }
 
@@ -179,32 +246,6 @@ private:
         "Left_hand/Vibrato_rate", "Left_hand/Vibrato_depth", "Instrument/Resonance", "Bow/Bow_noise", "Instrument/Damping",
         "Instrument/Reverb", "Instrument/Volume", "Port/human" };
     using Slot = std::array<double, 7>;
-
-    // The controls of the generated class, by group and label
-    struct Zones : UI
-    {
-        std::vector<std::string> boxes; std::unordered_map<std::string, double*> zones;
-        double* get (const std::string& key) const { return zones.at (key); }
-        void add (const char* label, double* z)
-        {
-            auto key = (boxes.empty() ? std::string() : boxes.back()) + "/" + label;
-            for (auto& c : key) if (c == ' ') c = '_';
-            zones[key] = z;
-        }
-        void openTabBox (const char* l) override { openVerticalBox (l); }
-        void openHorizontalBox (const char* l) override { openVerticalBox (l); }
-        void openVerticalBox (const char* l) override { std::string s (l); for (auto& c : s) if (c == ' ') c = '_'; boxes.push_back (s); }
-        void closeBox() override { boxes.pop_back(); }
-        void addButton (const char* l, double* z) override { add (l, z); }
-        void addCheckButton (const char* l, double* z) override { add (l, z); }
-        void addVerticalSlider (const char* l, double* z, double, double, double, double) override { add (l, z); }
-        void addHorizontalSlider (const char* l, double* z, double, double, double, double) override { add (l, z); }
-        void addNumEntry (const char* l, double* z, double, double, double, double) override { add (l, z); }
-        void addHorizontalBargraph (const char*, double*, double, double) override {}
-        void addVerticalBargraph (const char*, double*, double, double) override {}
-        void addSoundfile (const char*, const char*, Soundfile**) override {}
-        void declare (double*, const char*, const char*) override {}
-    };
 
     size_t events() const { return score ? score->events.size() : 0; }
     double ev (size_t i) const { return score->events[i]; }
@@ -256,18 +297,18 @@ private:
     // BowedString.shape: transverse displacement (m) from the bridge to the finger or the nut
     void shape (size_t q, double db, double dn)
     {
-        float* o = tel.data() + T_SHAPE + q * SHAPE;
-        if (os > HIST) { std::fill (o, o + SHAPE, 0.0f); return; }
+        TelValue* o = tel.data() + T_SHAPE + q * SHAPE;
+        if (os > HIST) { std::fill (o, o + SHAPE, TelValue (0)); return; }
         const int nb = std::max (2, int (db)), nn = std::max (2, int (dn)), hb = nb >> 1, hn = nn >> 1, n = hb + hn;
         double y = 0; int k = 0;
         for (int i = 0; i < n; ++i)
         {
-            while (k < SHAPE && k * (n - 1) <= i * (SHAPE - 1)) o[k++] = float (y);
+            while (k < SHAPE && k * (n - 1) <= i * (SHAPE - 1)) o[k++] = TelValue (y);
             if (i < hb) { const int d = hb - i; y += bri[q][size_t ((w - d) & MASK)] + bri[q][size_t ((w - nb + d) & MASK)]; }
             else { const int d = i - hb + 1; y -= nut[q][size_t ((w - d) & MASK)] + nut[q][size_t ((w - nn + d) & MASK)]; }
         }
-        while (k < SHAPE) o[k++] = float (y);
-        for (int j = 0; j < SHAPE; ++j) o[j] = float ((double (o[j]) - y * j / (SHAPE - 1)) / (fs * os));
+        while (k < SHAPE) o[k++] = TelValue (y);
+        for (int j = 0; j < SHAPE; ++j) o[j] = TelValue ((double (o[j]) - y * j / (SHAPE - 1)) / (fs * os));
     }
 
     std::unique_ptr<::dsp> model;
@@ -287,7 +328,7 @@ private:
     std::array<std::array<double, BLOCK>, NUM_OUTS> out {};
     std::array<double*, NUM_OUTS> outs {};
     std::array<double, NUM_OUTS> last {};
-    std::array<float, TEL_SIZE> tel {};
+    std::array<TelValue, TEL_SIZE> tel {};
     // display: the lines of the strings, rebuilt from what the DSP writes, and the stroboscope
     std::array<std::array<double, SIZE>, 4> bri {}, nut {};
     std::array<double, 4> phase {};

@@ -62,6 +62,10 @@ const watched = [
 ].reduce((s, [a, b]) => { if (s.split(a).length !== 2) throw new Error(`reference/index.html: ${a} expected once`); return s.replace(a, () => b); }, source);
 const model = new Function(`${watched}\nreturn { Violin };`)();
 const DEFAULT = [...CONTROLS.map(c => c[4]), 100], B = 128;
+// The time between two telemetries, near the page's 1/60. With 1/60 itself the stroboscope moves by .55 / 60 = 440 / 48000 of a
+// period, exactly the step of an open A at 48 kHz: the two meet on the same sample, and the last bit of the phase then says on
+// which of two samples the string is drawn, in the original as in the port (a phase moved by 1e-12 changes it).
+const DT = Math.SQRT2 / 85;
 const at = (s, ...events) => ({ s, fire: events });
 
 // A live case: [seconds, message] with the messages the page posts to its worklet
@@ -82,6 +86,9 @@ const KNOBS = { s: 1.0, params: [70, 82, 8, 6.5, 30, 82, 42, 18, 12, 75, 100] };
 
 function run(name, sr, { live = [], params = DEFAULT, piece, delay, seconds, stopAt, knobsAt }) {
   const ref = new model.Violin(sr), web = native ? new NativeEngine(native, sr, instrument) : new CremonaEngine(compiled, sr, B);
+  // Compared in double precision: the shape of a string is a sum kept in the telemetry's own array, and in single precision the last bit of the
+  // sum, which 1e-15 can flip, is more than 1e-6 of the shape of a string that nobody plays (the E string in the second violin of the Notturno).
+  ref.tel = new Float64Array(TEL.size); if (!native) web.tel = new Float64Array(TEL.size);
   ref.setParams(params, true); web.setParams(params);
   let msgs = live.slice(), loaded = !piece;
   const tel = !piece || delay !== 0, period = Math.round(sr / 60);
@@ -108,7 +115,7 @@ function run(name, sr, { live = [], params = DEFAULT, piece, delay, seconds, sto
     }
     if (tel && (wait -= B) <= 0) {
       wait += period;
-      const a = ref.telemetry(1 / 60), b = web.telemetry(1 / 60);
+      const a = ref.telemetry(DT), b = web.telemetry(DT);
       for (let j = 0; j < TEL.size; j++) {
         tPeak[j] = Math.max(tPeak[j], Math.abs(a[j]));
         const d = Math.abs(a[j] - b[j]);

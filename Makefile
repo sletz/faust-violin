@@ -9,7 +9,7 @@ PORT ?= 8090
 # dsp/<name>.dsp, dsp/<name>_web.dsp, dsp/<name>.lib and dsp/<name>_tables.lib (scripts/family.mjs)
 INSTRUMENTS = violin viola cello bass
 
-.PHONY: help check parity tables presets web web-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
+.PHONY: help check parity tables presets web web-check stage-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
 	@printf '%s\n' \
@@ -27,7 +27,8 @@ help:
 	  '  make tables       Rewrite dsp/*_tables.lib (body modes, evenness of each instrument) from reference/index.html' \
 	  '  make presets      Rewrite presets/presets.json (the playing styles) from reference/index.html' \
 	  '  make web          Build the web page: web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html' \
-	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 30 cases per instrument' \
+	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 32 to 66 cases per instrument' \
+	  '  make stage-check  The places of the players of a quartet (dsp/stage.dsp): levels, delays, solo unchanged; part of web-check' \
 	  '  make web-serve    Serve the project on http://127.0.0.1:$(PORT)/web/ (AudioWorklet, Web MIDI)' \
 	  '  make pages        Rebuild web/ and commit it to the gh-pages branch (push it with git push origin gh-pages)' \
 	  '  make juce         Build the AU / VST3 / standalone plugin (JUCE_DIR=~/JUCE, or CMake downloads JUCE)' \
@@ -46,6 +47,7 @@ check:
 	  "$(FAUSTRS)" dsp/$$i.dsp -o /dev/null && "$(FAUSTRS)" -single dsp/$$i.dsp -o /dev/null && \
 	  "$(FAUSTRS)" dsp/$${i}_web.dsp -o /dev/null && \
 	  "$(FAUSTPROBE)" --double --in zero --quiet --sr 16000 -n 48000 --at 2400 gate=1 dsp/$$i.dsp || exit 1; done
+	"$(FAUSTRS)" dsp/stage.dsp -o /dev/null && "$(FAUSTRS)" -single dsp/stage.dsp -o /dev/null
 	FAUSTPROBE="$(FAUSTPROBE)" "$(NODE)" scripts/check_params.mjs
 	"$(NODE)" scripts/gen_tables.mjs --check
 	"$(NODE)" scripts/gen_presets.mjs --check
@@ -62,14 +64,22 @@ presets:
 	"$(NODE)" scripts/gen_presets.mjs
 
 # The web page: the original page, with the Faust port in its AudioWorklet.
-web: $(INSTRUMENTS:%=web/dsp/%.wasm)
+web: $(INSTRUMENTS:%=web/dsp/%.wasm) web/dsp/stage.wasm
 	"$(NODE)" scripts/gen_web.mjs
 
 web/dsp/%.wasm: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowed.dsp
 	mkdir -p web/dsp
 	"$(FAUSTRS)" -lang wasm -double --timeout 0 $< -o $@
 
-web-check: web
+web/dsp/stage.wasm: dsp/stage.dsp
+	mkdir -p web/dsp
+	"$(FAUSTRS)" -lang wasm -double --timeout 0 $< -o $@
+
+# The places of the players of a quartet: levels, delays, and nothing changed without a place
+stage-check: web/dsp/stage.wasm
+	"$(NODE)" tests/stage_check.mjs
+
+web-check: web stage-check
 	mkdir -p test-results
 	"$(NODE)" tests/web_check.mjs --json test-results/web-check.json
 
@@ -81,13 +91,17 @@ FAUST_INC_DIR ?= $(shell "$(FAUST)" --includedir 2>/dev/null || echo /usr/local/
 JUCE_BUILD = juce/build
 JUCE_CONFIGURE = cmake -S juce -B $(JUCE_BUILD) -DCMAKE_BUILD_TYPE=Release $(if $(JUCE_DIR),-DJUCE_DIR="$(JUCE_DIR)")
 
-JUCE_DSP = $(INSTRUMENTS:%=generated/juce/%_dsp.h)
+JUCE_DSP = $(INSTRUMENTS:%=generated/juce/%_dsp.h) generated/juce/stage_dsp.h
 
 juce-export: $(JUCE_DSP) generated/juce/index.html
 
 generated/juce/%_dsp.h: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowed.dsp juce/arch/faust-class.cpp
 	mkdir -p generated/juce
 	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn $*_dsp $< -o $@
+
+generated/juce/stage_dsp.h: dsp/stage.dsp juce/arch/faust-class.cpp
+	mkdir -p generated/juce
+	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn stage_dsp $< -o $@
 
 generated/juce/index.html: web/index.html scripts/gen_juce.mjs juce/page/native-audio.js juce/page/native-sync.js
 	mkdir -p generated/juce
@@ -101,7 +115,7 @@ juce-run: juce
 	open "$(JUCE_BUILD)/Cremona_artefacts/Release/Standalone/Faust Cremona.app"
 
 generated/engine-render: juce/tools/EngineRender.cpp juce/Source/CremonaEngine.h $(JUCE_DSP)
-	$(CXX) -std=c++17 -O3 -ffp-contract=off -Wall -Wno-unused-variable -Wno-unused-but-set-variable -I generated/juce -I juce/Source $< -o $@
+	$(CXX) -std=c++17 -O3 -ffp-contract=off -DCREMONA_TEL=double -Wall -Wno-unused-variable -Wno-unused-but-set-variable -I generated/juce -I juce/Source $< -o $@
 
 juce-check: generated/engine-render
 	mkdir -p test-results

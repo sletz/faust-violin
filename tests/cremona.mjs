@@ -34,5 +34,5 @@ return { perform, PIECES, player, TAKE };`)();
 export const INSTRUMENTS = Object.fromEntries(Object.entries(FAMILY).map(([id, { KEY, LOW }], index) => {
   const text = familyModel(source, id);
   return [id, { index, source: text, key: KEY, shift: LOW - 55, model: id === 'violin' ? model : evaluate(text),
-    performance: id === 'violin' ? performance : new Function(`${text}\n${familyPerformance(perf)}\nreturn { perform, PIECES: FAMILY_PIECES.${id}, player, TAKE };`)() }];
+    performance: new Function(`${text}\n${familyPerformance(perf)}\nreturn { perform, PIECES: FAMILY_PIECES.${id}, player, TAKE };`)() }];
 }));

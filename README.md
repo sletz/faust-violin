@@ -47,6 +47,8 @@ violin, a **viola**, a **cello** and a **double bass**.
 - `dsp/<instrument>_web.dsp` — the build of the web page: the same program with
   the port through which the page drives the model (events, scores, the
   recorded player, hand bowing) and the values it displays;
+- `dsp/stage.dsp` — the places of the players of a quartet in the stereo image
+  and the room around them, for the page and the plugin;
 - `web/` — the page (`web/index.html`, generated from
   `reference/index.html` by `scripts/gen_web.mjs`), its worklet and the
   engine that runs the WebAssembly build (`make web`, `make web-serve`);
@@ -79,12 +81,13 @@ make check         # compile with faust-rs, the knobs against the page, tables a
 make parity        # the port vs the original model, 66 cases per instrument (about 1.5 min each)
 make check-robust  # the port as a Faust program: extremes, jumps, reinit, long, sr, precision (several minutes)
 make web           # web/dsp/*.wasm and web/index.html
-make web-check     # the web engine vs the original model: live play and every piece, 30 cases per instrument (about 0.5 min each)
+make web-check     # the web engine vs the original model: live play and every piece, 32 to 66 cases per instrument (about 5 min in all)
 make web-serve     # the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp           # generated/<instrument>.cpp (faust-rs)
 make juce JUCE_DIR=~/JUCE   # the plugin: AU, VST3 and standalone
 make juce-run      # build and open the standalone application
-make juce-check    # the plugin's engine vs the original model: the 30 cases of web-check
+make stage-check   # the places of the players of a quartet (part of web-check)
+make juce-check    # the plugin's engine vs the original model: the cases of web-check
 make juce-snapshot # the plugin without a host, and its editor in a window (macOS)
 ```
 
@@ -218,6 +221,88 @@ the cellos and basses play first, and the same pieces two octaves lower,
 without the Chaconne and the chords, which strings tuned in fourths do not
 reach. The gestures are those of the recorded violinist.
 
+**The quartets.** Ten pieces are played by four instruments together, a
+voice each. They are in the list of the tabs of their players; these tabs then
+go from one player to another without stopping the music. The knobs and *Stop*
+reach the four, and *Export WAV* writes their sum.
+
+| Piece | Players | Played | Notes from |
+| --- | --- | --- | --- |
+| J. S. Bach, *The Art of Fugue*, Contrapunctus I | violin, viola, cello, bass | all 78 bars | [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=693) (CC0, after Breitkopf & Härtel, 1885) |
+| J. S. Bach, *The Art of Fugue*, Contrapunctus IX | violin, viola, cello, bass | all 130 bars, without the three ornaments | [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=740) (CC0, after Breitkopf & Härtel, 1885) |
+| J. S. Bach, Orchestral Suite No. 3, Air | two violins, viola, cello | once through, bars 1 to 5 and 7 to 19, without the trills | [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=461) (CC0), an arrangement for four trombones that has all the notes of the four parts, put back in each; three notes corrected from [another](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1534) (CC0) |
+| F. Schubert, Quartet D. 810, *Death and the Maiden*, Andante con moto | two violins, viola, cello | the 24 bars of the theme, without the repeats | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
+| J. Brahms, Quartet Op. 51 No. 1, Romanze | two violins, viola, cello | bars 1 to 24, then the last eleven of the movement | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
+| L. van Beethoven, Quartet Op. 130, Cavatina | two violins, viola, cello | bars 1 to 8, then the last ten of the movement (57 to 66), which start like the ninth | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
+| A. Borodin, Quartet No. 2, Notturno | two violins, viola, cello | bars 1 to 47, the theme by the cello, then by the first violin | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
+| A. Dvořák, Quartet Op. 96, the “American”, Lento | two violins, viola, cello | bars 1 to 18, then the last sixteen of the movement (82 to 97) | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
+| C. Debussy, Quartet Op. 10, Andantino | two violins, viola, cello | bars 1 to 27, the first part of the movement | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
+| M. Ravel, Quartet in F, Allegro moderato | two violins, viola, cello | bars 1 to 23, then the last thirty of the movement (184 to 213) | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
+
+All at the pitch written. The second violin is another instance of the violin;
+it has no tab. The tempos, the levels of the dynamics and the slowing down at
+the end are of this page, and so are the slurs of the Bach pieces; those of
+the others are the scores'. Mutes are not modelled. The four keep one tempo:
+the timing of the recorded player, which each voice would take its own way, is
+left out, its dynamics and its vibrato stay. They are in tune together too:
+alone, a note is a few cents off at random and keeps a part of the intonation
+of the recorded note, as in the original, while in a quartet it is centred on
+its pitch, with the recorded vibrato around it (`PERFORMANCE` in
+`scripts/family.mjs`). The vibrato comes in between 0.1 and 0.3 s, as the
+recorded ones start downwards. In the Air, the first thirds of the first
+violin's notes, which were up to 19 cents low, are within 7 cents, and the
+notes of the four voices are 1.4 to 1.8 cents off (root mean square). The page
+and the plugin run four models at once, about a quarter of a core in the
+plugin at 48 kHz.
+
+*The stage.* `dsp/stage.dsp` gives each player its place in the stereo image,
+from left to right in the usual order: first violin, second violin, viola,
+cello; for the two fugues of Bach, violin, viola, cello, bass. The outer two
+are at 39° from the middle, the inner two at 13.5°, heard by two microphones
+17 cm apart. The difference of level is that of `sp.constantPowerPan` (7.7 and
+2.4 dB), the difference of time, 0.31 and 0.12 ms, that of `de.fdelay3`: the
+pan takes both channels of an instrument, which keeps part of its own image
+around its place. A gain of 0.7 keeps the sum of the four under full scale.
+The page, its *Export WAV* and the plugin run the same program. A player
+without a place goes through it bit for bit: what is played alone sounds as
+before.
+
+*The room.* The same program puts a room around the four, in the measure of
+its control *Space* (0 to 100 %, 50 at the start): the seven first reflections
+of each place, on the side walls, the wall behind the players and the one
+behind the listener, at the times and from the sides that the geometry of a
+room 13 m wide gives (the first after 17 to 24 ms), then a reverberation
+common to the four, `re.zita_rev1_stereo` with a decay of 1.5 s. The players
+step back meanwhile, by 3 dB at 100 %, where the room is 1.5 to 2.4 dB over
+the direct sound of an impulse. In the mix of the quartets, the correlation of
+the two channels goes from about 0.4 without the room to 0.2 at 100 %. At 0,
+only the places are left. The slider is in the concert view, beside *Reverb*,
+for a quartet only; in the plugin it is the parameter *Quartet space*.
+
+How the programs are connected: each instrument is a Faust program of its own
+(`dsp/<instrument>_web.dsp`, twice the violin for a quartet), and the host
+gives their stereo outputs to the five stereo inputs of `dsp/stage.dsp`, whose
+output is what is heard. In the page they are AudioWorklet nodes, in the
+plugin the engines and the class `Stage` of `CremonaEngine.h`, block by block.
+`make stage-check` measures the places, the reflections and the reverberation
+at 44.1, 48, 96 and 192 kHz. The angles, the room and the levels are choices
+of this port, not measurements.
+
+*The concert view.* *Concert view* shows the players of a quartet side by side,
+in the order of their places in the sound, with their names: the bow, the
+fingers and the strings of each are moved by its own engine, in the page and in
+the plugin. It is the 3D view of the original, with several instruments in one
+room. Their sizes are between the real ones and equal ones: a violin beside a
+cello would be half as long.
+
+*The hall.* Every piece starts with 12 % of *Reverb*, where the original has
+none: a choice of the page and of the plugin, the default of the Faust
+programs stays 0, and so does the setting of the checks. It is the hall of the
+original, one for each player. The concert view, which hides the knobs, has a
+slider for it beside *Show controls*. With 12 % and the room at 50 %, the
+peaks of the ten quartets are between 0.57 and 0.70 of full scale, and up to
+0.86 with the room at 100 %.
+
 ## Web page
 
 `make web` compiles each `dsp/<instrument>_web.dsp` to WebAssembly in double
@@ -296,11 +381,13 @@ knobs moved, 44.1 and 96 kHz, and every piece both as the page plays it
 case passes when the audio stays 60 dB under the reference peak, every value
 of the telemetry within 1e-6 of its own peak, and no event waits. The four
 values of the Gestures tab are compared too, with the variables of the
-original's `control()`. **30 / 30 cases pass** for each instrument, 28 / 28
-for the bass, which has one piece less: the audio within −142 dB (the
-float32 buffers of both), the telemetry within 7.9e-7 (the original keeps the
-mode energies in a Float32Array). The check fails when the string shapes are
-read one step off (19 of 30 cases).
+original's `control()`. **All cases pass**, 66 for the violin with the voices
+of the second one, 50 for the viola and for the cello, 32 for the bass, which
+has fewer pieces: the audio within −142 dB (the float32 buffers of both), the
+telemetry within 6e-11, compared in double precision: in the original's own
+Float32Array, the last bit of a sum can be more than 1e-6 of the shape of a
+string that nobody plays. The check fails when the string shapes are read one
+step off (19 of the 30 cases of the violin then).
 
 **Cost.** Rendering *Jupiter* at 48 kHz (Apple M5), the page's
 WebAssembly build runs at about 17× real time in Node and in Chromium
@@ -348,13 +435,14 @@ provides for Windows (WebView2) and Linux, neither of which was tried.
   messages go to the processor, and at each frame of the display it reads the
   telemetry and the sound played. `juce/page/native-sync.js` replaces what the
   page did itself in a browser, and follows the controls moved by the host.
-- **The host** has thirteen parameters: the ten knobs, *Articulation*,
-  *Human player* and *Instrument*, the tab. They are saved with the session; a
-  session saved before that parameter opens on the violin. The plugin has one engine
-  per instrument: the one that is left plays its release, then costs nothing. The MIDI notes of the host play as those
-  of the page's MIDI input do: legato, return to the key still held, velocity
-  as the dynamic, CC 1 to *Vibrato depth*, CC 2 and CC 11 to the dynamic. A
-  note from the host stops a piece.
+- **The host** has fourteen parameters: the ten knobs, *Articulation*, *Human
+  player*, *Instrument*, the tab, and *Quartet space*. They are saved with the
+  session; a session saved before the tabs opens on the violin. The plugin has
+  one engine per instrument: the one that is left plays its release, then
+  costs nothing. The MIDI notes of the host play as those of the page's MIDI
+  input do: legato, return to the key still held, velocity as the dynamic, CC
+  1 to *Vibrato depth*, CC 2 and CC 11 to the dynamic. A note from the host
+  stops a piece.
 
 Two differences with the page: there is no video export (it records an
 audio stream of the browser, and there is none here), and the MIDI button
@@ -362,14 +450,15 @@ shows the host's input or opens the audio and MIDI settings of the
 standalone application.
 
 **Fidelity** (`make juce-check`): the engine passes the cases of `make
-web-check`, **30 / 30** for each instrument (28 / 28 for the bass). It is
-compiled with `-ffp-contract=off`: when the compiler fuses `start + t × fs`
-into one operation, a note of the live *Jupiter* starts one sample away from
-the original's, and the renders part there. `make juce-snapshot` plays the
+web-check`, **all cases**, the same 66, 50, 50 and 32. It is compiled with
+`-ffp-contract=off`: when the compiler fuses `start + t × fs` into one
+operation, a note of the live *Jupiter* starts one sample away from the
+original's, and the renders part there. `make juce-snapshot` plays the
 processor through MIDI (legato, release, pizzicato, controllers, state, each
 instrument at the ends of their keyboards, 22.05 to 192 kHz), then opens the
 editor and works it through its own buttons and tabs, in both directions, with
-a real-time audio thread. `auval` validates the AU.
+a real-time audio thread; the button *Play* is also pressed with events of the
+mouse, which `element.click()` does not replace. `auval` validates the AU.
 
 **Cost**: 21× to 24× real time at 48 kHz for a held note, telemetry
 included, about the same for each instrument (Apple M5, one core).
@@ -452,6 +541,9 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
 | Viola, cello, double bass | none | the same program with other constants (*The other instruments*, above), in tabs of the page and of the plugin |
+| Quartet | none | ten pieces for four instruments together, each at its place in the stereo image and in a room (*Space*), and together in the concert view (web page and plugin) |
+| Reverb at the start | 0 % | 12 % in the page and in the plugin; 0 in the Faust programs |
 | *Gestures* tab | none | the curves of what the player makes of five knobs, and the knobs that move with them (web page and plugin) |
+| *Play* button | its text is written at every frame: WebKit makes no click of a press whose text is replaced before the release | written when it changes, so that every click counts in Safari and in the plugin on macOS |
 | Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe, 21× to 24× in the plugin |
 | Compiler | | faust-rs only (`ondemand`) |

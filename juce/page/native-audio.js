@@ -8,24 +8,24 @@ const Native = {
   sampleRate: 48000, sentAt: -1e9, nodes: [], state: null, ring: new Float32Array(4096), head: 0,
   async poll() {
     try {
-      const f = new Float32Array(await (await fetch('live.bin', { cache: 'no-store' })).arrayBuffer()), H = 40, S = TEL.size;
+      const f = new Float32Array(await (await fetch('live.bin', { cache: 'no-store' })).arrayBuffer()), H = 40, S = TEL.size + 1; // a frame of telemetry and its player
       const frames = f[0], samples = f[1]; Native.sampleRate = f[2] || 48000;
       for (let k = 0; k < samples; k++) { Native.ring[Native.head] = f[H + frames * S + k]; Native.head = (Native.head + 1) & 4095; }
-      for (let k = 0; k < frames; k++) Native.nodes[f[32]]?.port.onmessage?.({ data: f.slice(H + k * S, H + (k + 1) * S) });
+      for (let k = 0; k < frames; k++) Native.nodes[f[H + k * S + S - 1]]?.port.onmessage?.({ data: f.slice(H + k * S, H + (k + 1) * S - 1) });
       Native.state?.(f);
     } catch (e) { console.error(e); }
     requestAnimationFrame(Native.poll);
   },
 };
 // The page's messages, with plain arrays for JSON
-// One node per instrument (the tabs), as in the page: the plugin sends what it plays to the instrument that plays it
+// One node per player, as in the page: the plugin says whose telemetry it sends
 class NativeNode {
-  constructor() {
+  constructor(of = instrument) {
     this.port = { onmessage: null, postMessage: m => {
       if (m.params) Native.sentAt = performance.now();
       Native.emit('cremona', m.events ? { events: Array.from(m.events), track: m.track ? Array.from(m.track) : [] } : m);
     } };
-    Native.nodes[Object.values(INSTRUMENTS).indexOf(instrument)] = this;
+    Native.nodes[everyone.indexOf(of)] = this;
   }
   connect(x) { return x; }
   disconnect() {}

@@ -6,3 +6,17 @@ h1 { margin-right: 14px; white-space: nowrap; }
 @media (max-width: 1180px) { header { gap: 5px; } header .btn { padding: 7px; } header .btn, header #camera button { font-size: 12px; } header #camera button { padding: 5px; } #instruments button { padding: 2px 7px; font-size: 16px; } h1 { font-size: 20px; } }
 @media (max-width: 1100px) { header { gap: 4px; } header .btn { padding: 7px 5px; } header #camera button { padding: 5px 3px; } #instruments button { padding: 2px 4px; } }
 #keys { overflow: hidden; } /* the bass ends on a black key, of which half is on the keyboard */
+/* a long list fades out above the text of the piece */
+#pieces > #list { padding-bottom: 14px; mask-image: linear-gradient(#000 calc(100% - 16px), transparent); -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent); }
+/* the names of the players under their instruments, in the concert view of a quartet */
+#players { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s var(--ease); }
+body.concert #players.on { opacity: 1; }
+#players span { position: absolute; transform: translateX(-50%); font-size: clamp(12px, 1.1vw, 17px); color: var(--mute); text-shadow: 0 1px 12px var(--bg); white-space: nowrap; }
+/* the room and the reverb in the concert view, beside the button that leaves it */
+#hall { z-index: 1; position: fixed; right: 162px; top: 18px; display: flex; align-items: center; gap: 22px; opacity: 0; pointer-events: none; }
+#hall label { display: flex; align-items: center; gap: 9px; }
+#hall label[hidden] { display: none; }
+#hall input { width: 110px; accent-color: #e7a35c; }
+#hall output { min-width: 2.4em; text-align: right; }
+body.concert:hover #hall, body.concert #hall:focus-within { opacity: .8; pointer-events: auto; }
+body.recording #hall { display: none; }
