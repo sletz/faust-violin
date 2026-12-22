@@ -1,0 +1,36 @@
+// The page and the plugin, after the page's own scripts: what the page did
+// itself in a browser and the plugin does here (the audio starts alone, the WAV
+// is rendered and saved natively, MIDI comes from the host), and the controls
+// moved by the host, its automation or a restored session.
+createNode = async () => new NativeNode();
+
+$('#wav').onclick = async () => {
+  const b = $('#wav'), p = selected, { events, seconds: s, track } = perform(p); b.disabled = true; b.textContent = 'Rendering';
+  Native.emit('exportWav', { name: `cremona-${p.id}.wav`, seconds: s, params, events: Array.from(events), track: track ? Array.from(track) : [] });
+};
+Native.on('wavDone', () => { $('#wav').disabled = false; $('#wav').textContent = 'Export WAV'; });
+$('#rec').style.display = 'none';   // MediaRecorder needs an audio stream of the browser: there is none here
+$('#midi').title = 'MIDI input'; $('#midi').onclick = () => Native.emit('midi', {});
+Native.on('midiSource', name => { $('#midi').textContent = name; });
+
+// The articulation and the hand bowing change what a MIDI note does
+const ARTIC = ['Bowed', 'Tremolo', 'Pizzicato'], articButtons = [...$('#artic').querySelectorAll('button')];
+articButtons.forEach((b, i) => b.addEventListener('click', () => { Native.sentAt = performance.now(); Native.emit('artic', i); }));
+{ const page = setHand; setHand = on => { page(on); Native.emit('hand', handMode); }; $('#hand').onclick = () => setHand(!handMode); }
+
+let shown = [], midiKeys = [];
+Native.state = f => {
+  // the knobs, Human player and Articulation as the plugin has them: taken when they change there,
+  // not while the page is sending its own
+  if (performance.now() - Native.sentAt > 400) {
+    for (let i = 0; i < 10; i++) if (f[3 + i] !== shown[i]) { shown[i] = f[3 + i]; if (Math.abs(shown[i] - params[i]) > 1e-4 * CONTROLS[i][2]) { setParam(i, shown[i], true); if (i < 8) press($('#presets'), null); } }
+    if (f[13] !== shown[10]) { shown[10] = f[13]; if (params[10] !== f[13]) { params[10] = f[13]; const on = f[13] > 0; $('#human').setAttribute('aria-pressed', on); $('#human').textContent = on ? 'Human player: on' : 'Human player: off'; } }
+    if (f[14] !== shown[11]) { shown[11] = f[14]; artic = ARTIC[f[14]]; press($('#artic'), articButtons[f[14]]); }
+  }
+  const keys = Array.from(f.subarray(16, 16 + f[15]));
+  for (const m of midiKeys) if (!keys.includes(m) && !held.includes(m)) keyEl[m]?.classList.remove('down');
+  for (const m of keys) keyEl[m]?.classList.add('down');
+  midiKeys = keys;
+};
+addEventListener('contextmenu', e => e.preventDefault());
+startAudio().then(() => { Native.emit('ready', {}); Native.poll(); });

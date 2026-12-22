@@ -6,14 +6,14 @@ PYTHON ?= python3
 NODE ?= node
 PORT ?= 8090
 
-.PHONY: help check parity tables presets web web-check web-serve pages cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
+.PHONY: help check parity tables presets web web-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
 	@printf '%s\n' \
 	  'Cremona — Faust port of georgi/violin, a physically modelled solo violin' \
 	  '' \
 	  '  make check        Compile dsp/ with faust-rs, compare the knobs with the page, tables, presets and web page up to date' \
-	  '  make parity       Faust (faustprobe, double) vs the original model run in Node, 62 cases within -60 dB' \
+	  '  make parity       Faust (faustprobe, double) vs the original model run in Node, 66 cases within -60 dB' \
 	  '  make check-robust check-extremes, check-jumps, check-reinit, check-long, check-sr and check-precision (faustcheck, faustcheck.json)' \
 	  '  make check-extremes  controls at their bounds, all and one by one, 44.1 and 192 kHz' \
 	  '  make check-jumps     controls jumping between their bounds during the render, all and one by one' \
@@ -27,6 +27,10 @@ help:
 	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 30 cases' \
 	  '  make web-serve    Serve the project on http://127.0.0.1:$(PORT)/web/ (AudioWorklet, Web MIDI)' \
 	  '  make pages        Rebuild web/ and commit it to the gh-pages branch (push it with git push origin gh-pages)' \
+	  '  make juce         Build the AU / VST3 / standalone plugin (JUCE_DIR=~/JUCE, or CMake downloads JUCE)' \
+	  '  make juce-run     Build and open the standalone application' \
+	  '  make juce-check   The plugin engine (C++, juce/Source/CremonaEngine.h) vs the original model, the cases of web-check' \
+	  '  make juce-snapshot  Check the plugin and its page, with a picture of it in test-results/juce' \
 	  '  make cpp          Export the instrument to generated/cremona.cpp (C++, faust-rs)' \
 	  '  make clean        Remove generated/ and test-results/' \
 	  '' \
@@ -65,6 +69,44 @@ web/dsp/cremona.wasm: dsp/cremona.dsp dsp/cremona_web.dsp dsp/cremona_tables.lib
 web-check: web
 	mkdir -p test-results
 	"$(NODE)" tests/web_check.mjs --json test-results/web-check.json
+
+# The JUCE plugin: the C++ of dsp/cremona_web.dsp (double) and the web page
+# with its native bridge (juce/page) go to generated/juce, juce/ builds them.
+FAUST ?= faust
+FAUST_ARCH_DIR ?= $(shell "$(FAUST)" --archdir 2>/dev/null || echo /usr/local/share/faust)
+FAUST_INC_DIR ?= $(shell "$(FAUST)" --includedir 2>/dev/null || echo /usr/local/include)
+JUCE_BUILD = juce/build
+JUCE_CONFIGURE = cmake -S juce -B $(JUCE_BUILD) -DCMAKE_BUILD_TYPE=Release $(if $(JUCE_DIR),-DJUCE_DIR="$(JUCE_DIR)")
+
+juce-export: generated/juce/CremonaDsp.h generated/juce/index.html
+
+generated/juce/CremonaDsp.h: dsp/cremona.dsp dsp/cremona_web.dsp dsp/cremona_tables.lib juce/arch/faust-class.cpp
+	mkdir -p generated/juce
+	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn CremonaDsp dsp/cremona_web.dsp -o $@
+
+generated/juce/index.html: web/index.html scripts/gen_juce.mjs juce/page/native-audio.js juce/page/native-sync.js
+	mkdir -p generated/juce
+	"$(NODE)" scripts/gen_juce.mjs $@
+
+juce: juce-export
+	$(JUCE_CONFIGURE)
+	cmake --build $(JUCE_BUILD) --config Release --parallel --target Cremona_All
+
+juce-run: juce
+	open "$(JUCE_BUILD)/Cremona_artefacts/Release/Standalone/Faust Cremona.app"
+
+generated/engine-render: juce/tools/EngineRender.cpp juce/Source/CremonaEngine.h generated/juce/CremonaDsp.h
+	$(CXX) -std=c++17 -O3 -ffp-contract=off -Wall -Wno-unused-variable -Wno-unused-but-set-variable -I generated/juce -I juce/Source $< -o $@
+
+juce-check: generated/engine-render
+	mkdir -p test-results
+	"$(NODE)" tests/web_check.mjs --engine generated/engine-render --json test-results/juce-check.json
+	generated/engine-render --time
+
+juce-snapshot: juce-export
+	$(JUCE_CONFIGURE)
+	cmake --build $(JUCE_BUILD) --config Release --parallel --target CremonaSnapshot
+	"$(JUCE_BUILD)/CremonaSnapshot_artefacts/Release/CremonaSnapshot" test-results/juce
 
 web-serve: web
 	$(PYTHON) -I scripts/web_serve.py $(PORT)

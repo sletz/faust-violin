@@ -16,7 +16,7 @@ validation and its known differences with the original.
 
 ```bash
 make check        # compile dsp/ with faust-rs (double and single), the 10 knobs vs the page, tables and presets up to date
-make parity       # dsp/ (faustprobe, double) vs the original model in Node, 62 cases within -60 dB
+make parity       # dsp/ (faustprobe, double) vs the original model in Node, 66 cases within -60 dB
 make check-robust # faustcheck 0.4 or later (python3 -m pip install faustcheck): extremes, jumps, reinit, long, sr, precision
 make tables       # rewrite dsp/cremona_tables.lib from reference/index.html
 make presets      # rewrite presets/presets.json from reference/index.html
@@ -24,6 +24,9 @@ make web          # web/dsp/cremona.wasm (dsp/cremona_web.dsp) and web/index.htm
 make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 30 cases
 make web-serve    # serve the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp          # generated/cremona.cpp with faust-rs
+make juce JUCE_DIR=~/JUCE   # AU, VST3 and standalone in juce/build
+make juce-check   # the plugin's engine (juce/Source/CremonaEngine.h) vs the original model, the 30 cases
+make juce-snapshot JUCE_DIR=~/JUCE   # the plugin through MIDI and its editor in a window (macOS)
 make help         # every target and variable
 ```
 
@@ -32,6 +35,14 @@ make help         # every target and variable
 `dsp/cremona_tables.lib`, `presets/presets.json` and `web/index.html` are
 generated from the reference and committed; `make check` says when they are
 out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
+
+The plugin's editor is this page plus the two scripts of `juce/page/`
+(`scripts/gen_juce.mjs`). `juce/Source/CremonaEngine.h` and
+`web/cremona-engine.js` are the same code in two languages: change them
+together, then run `make web-check` and `make juce-check`. Compile the first
+with `-ffp-contract=off`. The notes of the host in
+`juce/Source/CremonaProcessor.cpp` follow the page's `noteOn`, `noteOff` and
+`onMidi`. A change of `juce/` runs `make juce-check` and `make juce-snapshot`.
 
 ## Rules for the DSP
 
@@ -52,7 +63,7 @@ out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
    friction amplifies it. `de.fdelay1` is not `de.fdelay`: its second tap is
    read a sample late, which matters when the delay moves.
 3. **A change of `dsp/` runs `make check`, `make parity`,
-   `make check-robust` and `make web-check`** before it is committed (a
+   `make check-robust`, `make web-check` and `make juce-check`** before it is committed (a
    change of `web/` runs `make web-check`); report the counts in the
    commit message and update the README when they move. A deliberate
    departure from the original goes into the README's *Known differences*

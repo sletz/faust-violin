@@ -44,11 +44,14 @@ Faust port in its AudioWorklet in place of the JavaScript model.
 - `web/` — the page (`web/index.html`, generated from
   `reference/index.html` by `scripts/gen_web.mjs`), its worklet and the
   engine that runs the WebAssembly build (`make web`, `make web-serve`);
+- `juce/` — an AU / VST3 / standalone instrument with the same page as its
+  editor and the same program compiled to C++ (`make juce`);
 - `presets/presets.json` — the four playing styles of the page (Warm,
   Bright, Soft, Aggressive), generated the same way (`make presets`);
 - `reference/` — georgi/violin at the commit of `reference/UPSTREAM_COMMIT`;
 - `tests/` — the parity tests: the original model run in Node against the
-  port (`make parity`) and against the web engine (`make web-check`).
+  port (`make parity`), against the web engine (`make web-check`) and against
+  the engine of the plugin (`make juce-check`).
 
 **License.** The port (everything outside `reference/`) is under the MIT
 license (`LICENSE`). `reference/` is a copy of georgi/violin, which has no
@@ -61,17 +64,22 @@ it.
 not have) and its `faustprobe` (December 2026 or later), Node.js 18 or later
 (the reference model), Python 3 with numpy (the parity test), and for
 `make check-robust` [faustcheck](https://github.com/grame-cncm/faustcheck)
-0.4 or later: `python3 -m pip install faustcheck`.
+0.4 or later: `python3 -m pip install faustcheck`. The plugin needs CMake and
+a C++17 compiler.
 
 ```sh
 make help          # the list of targets
 make check         # compile with faust-rs, the knobs against the page, tables and presets up to date
-make parity        # the port vs the original model, 62 cases (about 15 s)
+make parity        # the port vs the original model, 66 cases (about 15 s)
 make check-robust  # the port as a Faust program: extremes, jumps, reinit, long, sr, precision (about 2 min)
 make web           # web/dsp/cremona.wasm and web/index.html
 make web-check     # the web engine vs the original model: live play and every piece, 30 cases (about 2.5 min)
 make web-serve     # the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp           # generated/cremona.cpp (faust-rs)
+make juce JUCE_DIR=~/JUCE   # the plugin: AU, VST3 and standalone
+make juce-run      # build and open the standalone application
+make juce-check    # the plugin's engine vs the original model: the 30 cases of web-check
+make juce-snapshot # the plugin without a host, and its editor in a window (macOS)
 ```
 
 ## Controls
@@ -216,6 +224,51 @@ most of the gain. The state variables that start at 0 no longer go through a
 `ondemand`, only above 0.7. Tried and not kept, for 1 to 3 %: the friction
 in an `ondemand`, the body's divisions turned into products, `-mcd 0`.
 
+## JUCE plugin
+
+![The editor of the plugin](docs/images/juce-editor.jpg)
+
+`make juce` builds *Faust Cremona* as an AU, a VST3 and a standalone
+application in `juce/build/Cremona_artefacts/Release`. Without `JUCE_DIR`,
+CMake downloads JUCE 8.0.10. The plugins are not installed; pass
+`-DCREMONA_INSTALL_PLUGINS=ON` to CMake to copy them into
+`~/Library/Audio/Plug-Ins`. Built and tested on macOS only; the CMake file
+provides for Windows (WebView2) and Linux, neither of which was tried.
+
+- **The model** is `dsp/cremona_web.dsp`, the program of the page, compiled
+  to C++ by faust-rs in double (`generated/juce/CremonaDsp.h`).
+  `juce/Source/CremonaEngine.h` is its host, the C++ counterpart of
+  `web/cremona-engine.js`: the events of a score on their samples, the
+  recorded track, the string shapes. No sound is computed there.
+- **The editor** is the page, `web/index.html`, in a web view:
+  `scripts/gen_juce.mjs` adds two scripts to it. `juce/page/native-audio.js`
+  gives the page the few names of Web Audio it uses, over the plugin: its
+  messages go to the processor, and at each frame of the display it reads the
+  telemetry and the sound played. `juce/page/native-sync.js` replaces what the
+  page did itself in a browser, and follows the controls moved by the host.
+- **The host** has twelve parameters: the ten knobs, *Articulation* and
+  *Human player*. They are saved with the session. Its MIDI notes play as those
+  of the page's MIDI input do: legato, return to the key still held, velocity
+  as the dynamic, CC 1 to *Vibrato depth*, CC 2 and CC 11 to the dynamic. A
+  note from the host stops a piece.
+
+Two differences with the page: there is no video export (it records an
+audio stream of the browser, and there is none here), and the MIDI button
+shows the host's input or opens the audio and MIDI settings of the
+standalone application.
+
+**Fidelity** (`make juce-check`): the engine passes the 30 cases of
+`make web-check`, **30 / 30**. It is compiled with `-ffp-contract=off`: when
+the compiler fuses `start + t × fs` into one operation, a note of the live
+*Jupiter* starts one sample away from the original's, and the renders part
+there. `make juce-snapshot` plays the processor through MIDI (legato,
+release, pizzicato, controllers, state, 22.05 to 192 kHz), then opens the
+editor and works it through its own buttons, in both directions, with a
+real-time audio thread. `auval` validates the AU.
+
+**Cost**: 21× to 24× real time at 48 kHz for a held note, telemetry
+included (Apple M5, one core).
+
 ## Validation
 
 **Fidelity** (`make parity`, `tests/parity.py`). `tests/render_ref.mjs`
@@ -225,13 +278,13 @@ the events the page's handlers would fire; faustprobe renders
 `dsp/cremona.dsp` in double with the same knobs and the same note controls at
 the same frames. A case passes when the largest sample difference, on both
 channels, stays 60 dB under the reference peak, and the idle frames (exact
-zeros) are the same. **62 / 62 cases pass; the worst difference is
+zeros) are the same. **66 / 66 cases pass; the worst difference is
 −225.6 dB, the median −249.1 dB** of the peak: the port computes the same
 samples as the original, to the last bits of double precision. Cases: open
 strings and stopped notes across the keyboard, legato on one string and
 across strings, a release to silence and a new note, staccato, bow changes,
 a six-second note (the bow reaches its end), tremolo, pizzicato (single,
-runs, then bowed), velocities, an expression change, the four playing
+runs, then bowed, plucked while the violin rests), velocities, an expression change, the four playing
 styles, every knob at each bound, knobs moved during a note, the reverb
 switched on and off, and legato and pizzicato at 44.1, 96 and 192 kHz.
 
@@ -243,6 +296,10 @@ rates: under 27.8 kHz the original leaves out the body modes above 0.45 fs;
 the port ran them with their output silenced, and above the Nyquist frequency
 they are unstable, so the output became NaN after a few seconds (at 22.05 and
 16 kHz). They are no longer excited; `make check` renders a note at 16 kHz.
+The test of the plugin found one more: a string plucked at rest was silent
+unless the note fell on a sample where `control()` runs (one in 16), because
+the pluck was forgotten before the strings woke. It now waits for them, and
+four cases of `make parity` cover it.
 
 **Robustness** (`make check-robust`, faustcheck 0.4, `faustcheck.json`):
 `extremes` (56 renders), `jumps` (28), `reinit` (3), `long` (2 min at
@@ -276,5 +333,5 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Body resonators | direct form | the same filter with small coefficients, for single precision (above) |
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
-| Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe |
+| Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe, 21× to 24× in the plugin |
 | Compiler | | faust-rs only (`ondemand`) |

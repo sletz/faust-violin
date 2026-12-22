@@ -8,14 +8,18 @@
 // Audio must stay within -60 dB of the reference's peak (as make parity), each
 // value of the telemetry within 1e-6 of that value's peak, and no event may
 // wait for a free slot of the port.
+// --engine PROGRAM runs the same cases with the C++ engine of the JUCE plugin
+// (make juce-check: generated/engine-render, juce/Source/CremonaEngine.h).
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { model, performance as P, CONTROLS } from "./cremona.mjs";
 import { CremonaEngine, TEL, EV } from "../web/cremona-engine.js";
+import { NativeEngine } from "./native_engine.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const compiled = {
+const native = process.argv.includes("--engine") ? process.argv[process.argv.indexOf("--engine") + 1] : null;
+const compiled = native ? null : {
   module: new WebAssembly.Module(readFileSync(join(ROOT, "web/dsp/cremona.wasm"))),
   json: JSON.parse(readFileSync(join(ROOT, "web/dsp/cremona.json"), "utf8")),
 };
@@ -37,7 +41,7 @@ const LIVE = {
 const KNOBS = { s: 1.0, params: [70, 82, 8, 6.5, 30, 82, 42, 18, 12, 75, 100] };
 
 function run(name, sr, { live = [], params = DEFAULT, piece, delay, seconds, stopAt, knobsAt }) {
-  const ref = new model.Violin(sr), web = new CremonaEngine(compiled, sr, B);
+  const ref = new model.Violin(sr), web = native ? new NativeEngine(native, sr) : new CremonaEngine(compiled, sr, B);
   ref.setParams(params, true); web.setParams(params);
   let msgs = live.slice(), loaded = !piece;
   const tel = !piece || delay !== 0, period = Math.round(sr / 60);
@@ -72,6 +76,7 @@ function run(name, sr, { live = [], params = DEFAULT, piece, delay, seconds, sto
       }
     }
   }
+  web.close?.();
   // telemetry: worst value, relative to its own peak over the run
   let tWorst = 0, tAt = -1;
   for (let j = 0; j < TEL.size; j++) {
