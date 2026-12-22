@@ -82,12 +82,21 @@ patch('timeData[s + (x / w * 1100 | 0)]', 'timeData[s + (x / w * instrument.wave
 patch('const Stage = (() => {', 'const makeStage = S => { // S: the stage of FAMILY');
 patch('  };\n})();\n</script>', '  };\n};\nlet Stage;\n</script>');
 patch('HAIR = 6.5, BODY = 356, HALF = 108;', 'HAIR = 6.5, BODY = 356, HALF = 108;\n  const { size: SIZE, back: BACK, top: TOP, bow: BOW } = S;');
+patch('bez([0, 0, 0, 42, 24, 84, 74, 84], 34, half);', 'const [out, along] = S.shoulder ?? [42, 24]; bez([0, 0, 0, out, along, 84, 74, 84], 34, half);');
+// Upright, the camera is over the instrument, the scroll at the top: the table is then the wall behind it
+patch('  let shot = \'wide\', auto = false,', `  if (S.upright) Object.assign(shots, {
+    wide: { yaw: Math.PI / 2, pitch: 1.46, dist: 18.6, target: [-.80, 0, 0], ap: 14, focus: [-.5, .3, 0] },
+    bridge: { yaw: Math.PI / 2 - .35, pitch: 1.02, dist: 5.6, target: [-.3, .22, 0], ap: 30, focus: [-.3, .45, 0] },
+    fingers: { yaw: Math.PI / 2 + .45, pitch: 1.0, dist: 6.4, target: [-2.1, .08, 0], ap: 28, focus: [-2.1, .15, 0] },
+  });
+  let shot = 'wide', auto = false,`);
+patch('wideFix = Math.max(1, 1.72 / asp) * fit', 'wideFix = Math.max(1, (S.upright ? .8 : 1.72) / asp) * fit');
 patch('boardY = x => -.07 + (x + L) * .151', 'boardY = x => -.07 + (x + L) * S.board');
 patch('lerp(-.062 - crown(zNut[i], R_FB), .478 - crown(zBridge[i], R_BR), t)', 'lerp(-.062 - crown(zNut[i], R_FB), TOP - crown(zBridge[i], R_BR), t)');
 patch('plate(m, -.345, -1); rim(m, 1, round(-2, 2.1)); rim(m, 1, round(-32.5, 2.1)); rim(m, 3.6, [[0, -3], [0, -31.5]]);', 'plate(m, BACK, -1); rim(m, 1, round(-2, 2.1)); rim(m, 1, round(BACK * 100 + 2, 2.1)); rim(m, 3.6, [[0, -3], [0, BACK * 100 + 3]]);');
 patch('d = lerp(.115, .135, i / 26) + heel * .2,', 'd = lerp(.115, .135, i / 26) + heel * S.heel,');
 patch('m.lathe([1.6, -.17, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .05], [.05, .05], [.07, .075], [.1, .07], [.115, .03], [.115, 0]]);', 'm.lathe([1.6, BACK / 2, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .05], [.05, .05], [.07, .075], [.1, .07], [.115, .03], [.115, 0]]);');
-patch('    part(MAT.METAL, m => { m.lathe([.80, .372, -.128]', '    if (S.endpin) part(MAT.METAL, m => m.lathe([1.7, BACK / 2, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .024], [1.25, .024], [1.36, .004], [1.36, 0]])); // the endpin\n    part(MAT.METAL, m => { m.lathe([.80, .372, -.128]');
+patch('    part(MAT.METAL, m => { m.lathe([.80, .372, -.128]', '    if (S.endpin) part(MAT.EBONY, m => m.lathe([1.7, BACK / 2, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .024], [.95, .024], [1.06, .004], [1.06, 0]])); // the endpin, black as one in carbon fibre: steel flares in this light\n    part(MAT.METAL, m => { m.lathe([.80, .372, -.128]');
 patch('.148 + y / 100, x / 100];', '.148 + y / 33 * (TOP - .148), x / 100];');
 patch('[(u - .5) * 60, -.512, (v - .5) * 60]', '[(u - .5) * 60, BACK - .167, (v - .5) * 60]');
 patch('pitch: [55, 62, 69, 76], modes', 'pitch: [...OPEN], modes');

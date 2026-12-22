@@ -11,7 +11,7 @@
 // values of the telemetry (TEL.player: what the player makes of the knobs, for
 // the Gestures of the page): they are read here from the variables of its
 // control(), and compared like the others.
-// --instrument cello (or viola) runs them on the cello: dsp/cello_web.dsp against the model
+// --instrument cello (or viola, bass) runs them on the cello: dsp/cello_web.dsp against the model
 // as scripts/family.mjs changes it, the live cases a twelfth lower, the pieces of
 // the cello. Without it, all of them, the cases shared between four processes (--jobs N;
 // --part K/N is the share of one of them).

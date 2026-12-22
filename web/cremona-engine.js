@@ -17,8 +17,8 @@
 //   runs the stroboscope of Violin.render.
 import { FaustWasmDsp } from "./faust-wasm-dsp.js";
 
-// Constants of the original model. SIZE, here only the lines rebuilt for the display, is the cello's: the violin needs half of it
-export const TAU = 2 * Math.PI, CTL = 16, SIZE = 4096, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7;
+// Constants of the original model. SIZE, here only the lines rebuilt for the display, is the bass's: the violin needs a quarter of it
+export const TAU = 2 * Math.PI, CTL = 16, SIZE = 8192, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7;
 export const TEL = { f0: 0, time: 1, lead: 2, v: 3, force: 4, beta: 5, bow: 6, gate: 7, level: 8, count: 9, weight: 10, pitch: 14, energy: 18, modes: 22, player: 34, shape: 40, size: 40 + 4 * SHAPE };
 export const EV = { NOTE: 0, LIFT: 1, DYN: 2, VIB: 3, END: 4, PLUCK: 5, TREM: 6, HAND: 7, FINGER: 8, LOAD: 9 };
 const K = 8, HIST = 8;   // event slots and string steps per sample of dsp/bowed.dsp

@@ -7,7 +7,7 @@ NODE ?= node
 PORT ?= 8090
 
 # dsp/<name>.dsp, dsp/<name>_web.dsp, dsp/<name>.lib and dsp/<name>_tables.lib (scripts/family.mjs)
-INSTRUMENTS = violin viola cello
+INSTRUMENTS = violin viola cello bass
 
 .PHONY: help check parity tables presets web web-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 

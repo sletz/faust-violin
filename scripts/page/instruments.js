@@ -1,4 +1,4 @@
-// ── Instruments (scripts/page/instruments.js): the Violin, Viola and Cello tabs. Each has its model, its open strings, its keyboard,
+// ── Instruments (scripts/page/instruments.js): the Violin, Viola, Cello and Bass tabs. Each has its model, its open strings, its keyboard,
 // its pieces and its 3D view; the knobs are the player's and stay. The instrument that is left rings out on its own.
 const instrumentTabs = Object.values(INSTRUMENTS).map(i => { const b = make('button', $('#instruments'), i.name); b.setAttribute('aria-pressed', i === instrument); b.onclick = () => setInstrument(i.id); return b; });
 function setInstrument(id, quiet) { // quiet: the plugin has already changed, nothing to send

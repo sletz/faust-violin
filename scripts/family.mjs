@@ -13,8 +13,8 @@
 //
 // Where the values come from. The pitch falls faster than the size: a viola is tuned
 // a fifth under the violin (a ratio of 0.67) for a body 1.15 times as long, a
-// cello a twelfth (0.33) for twice the length. Their low modes lie at about 0.82 and
-// 0.37 times those of the violin, the orders of magnitude given by published modal
+// cello a twelfth (0.33) for twice the length, a double bass by 0.22 for three
+// times. Their low modes lie at about 0.82, 0.37 and 0.22 times those of the violin, the orders of magnitude given by published modal
 // analyses. The levels of the modes, the radiation and the losses of the strings
 // are estimates, set by measuring the notes they give, not measurements of an
 // instrument.
@@ -35,7 +35,7 @@ function constants(name) {
 // computer keys and the one they start in; the spectrum (lowest frequency, highest over lowest, lines), the samples of
 // the waveform; stage: the 3D view, whose violin is drawn at a tenth of its size in centimetres. size: real size over drawn
 // size; back: the back plate; top: the strings at the bridge; board: slope of the fingerboard; heel: depth of the neck's
-// foot; bow: section and length; side: 1 when the bow comes from the high string, -1 from the low one.
+// foot; bow: section and length; shoulder: how the outline leaves the neck, sloping on a bass; upright: seen standing; side: 1 when the bow comes from the high string, -1 from the low one.
 // body: the modes [frequency, Q, level, left, right] of the air and of the plates; radiation: dB at third-octave points
 // from `from`; the dense field: first and last frequency, spacing, the frequency from which it widens; near: under
 // it the body radiates the same way on both sides. partials: how many count in the evenness, and up to which frequency.
@@ -54,7 +54,13 @@ export const FAMILY = {
       radiation: [-18, -14, -3, -1, -3, -2, -2, -3, -4, -4, -6, -6, -5, -7, -12, -17, -22, -26], from: 125,
       field: [232, 7500, 7, 20, 1500], near: 450, partials: [48, 6000] },
     page: { bases: [36, 72], base: 48, spectrum: [60, 100, [100, 200, 500, 1000, 2000]], range: '60 Hz to 6 kHz', wave: 2000,
-      stage: { size: 2.12, back: -.6, top: .544, board: .171, heel: .5, bow: [.6, .455], side: -1, endpin: true } } },
+      stage: { size: 2.12, back: -.6, top: .544, board: .171, heel: .5, bow: [.6, .455], side: -1, endpin: true, upright: true } } },
+  bass: { name: 'Bass', ...constants('bass'),
+    body: { modes: [[61, 13, .6, 1, .95], [86, 24, .4, -1, .8], [106, 30, 1.1, 1, .9], [125, 30, 1.35, -1, .9]],
+      radiation: [-18, -14, -3, -1, -3, -2, -2, -3, -4, -4, -6, -6, -5, -7, -12, -17, -22, -26], from: 75,
+      field: [139, 5000, 4.2, 12, 900], near: 270, partials: [64, 4000] },
+    page: { bases: [24, 60], base: 36, spectrum: [35, 100, [50, 100, 200, 500, 1000, 2000]], range: '35 Hz to 3.5 kHz', wave: 3400,
+      stage: { size: 3.2, back: -.62, top: .56, board: .176, heel: .5, bow: [.5, .3], side: -1, endpin: true, shoulder: [20, 44], upright: true } } },
 };
 
 // The original's text for each constant of the violin, the text for another instrument, how many times
@@ -66,6 +72,10 @@ const PATCHES = i => { const { OPENS: o, LOW, HIGH, RING, body: b } = i, [first,
   ['(isOpen ? 1.9 : s.held ? .8 : .3)', `(isOpen ? ${RING[0]} : s.held ? ${RING[1]} : ${RING[2]})`, 1],
   ['Math.pow(440 / s.f0, .4)', `Math.pow(${i.RINGF} / s.f0, .4)`, 1],
   ['(6200 + 2300 * i)', `(${i.LOSSF} + ${i.LOSSD} * i)`, 1],
+  // the player: a stroke is heavier and nearer the bridge until the string catches, for as many periods as on the violin
+  ['h / .035)', `h / (.035 * ${i.CATCH}))`, 1],
+  ['s.age > .06', `s.age > .06 * ${i.CATCH}`, 1],
+  ['1 - h / .05;', `1 - h / (.05 * ${i.CATCH});`, 1],
   // the player: the keyboard
   ['clamp(a, 55, 100)', `clamp(a, ${LOW}, ${HIGH})`, 3],
   ['m < 62 ? 0 : m < 69 ? 1 : m < 76 ? 2 : 3', `m < ${o[1]} ? 0 : m < ${o[2]} ? 1 : m < ${o[3]} ? 2 : 3`, 1],

@@ -1,0 +1,16 @@
+// The double bass of dsp/bass.dsp: the constants of dsp/violin.lib, for a double
+// bass, tuned in fourths. scripts/family.mjs reads them too, for the JavaScript
+// model of the parity tests, and has its body: after a change, run make tables.
+OPENS = (28, 33, 38, 43);      // E1 A1 D2 G2
+LOW = 28; HIGH = 73; KEY = 38;
+SIZE = 8192;                   // a period of E1 is 4660 steps
+BRIDGEF = 8000;
+RING = (3.0, 1.4, 0.4);
+RINGF = 73.4;
+LOSSF = 1700; LOSSD = 450;
+CATCH = 4.75;                  // a period of its lowest string is 4.75 times as long as the violin's
+CORNERF = 700;
+DRYF = 1000;
+HPF = 70;
+BANDF = 138;
+tables = library("bass_tables.lib");

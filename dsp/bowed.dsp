@@ -20,7 +20,7 @@ declare options "[midi:on]";
 
 import("stdfaust.lib");
 // The instrument: what tells the violin of the original (dsp/violin.lib) from the others
-// (dsp/viola.lib, dsp/cello.lib). dsp/cello.dsp is this program with ins = library("cello.lib").
+// (dsp/viola.lib, dsp/cello.lib, dsp/bass.lib). dsp/cello.dsp is this program with ins = library("cello.lib").
 ins = library("violin.lib");
 tb = ins.tables;
 
@@ -643,8 +643,8 @@ with {
   sf0(i) = hz(pitchN(i) + (vib(i) + ite((e.held(i) > 0) & not(tr), 1.2 * d3C, 0) + 9 * accF(i)) / 100);
   wtC(i) = lag(min(1, H / 0.007), ite((e.want(i) > 0) & (on | (feC > 0.02)), 1, 0));
   sageC(i) = sageF(i) + H;
-  accC(i) = accF(i) * (1 - min(1, H / 0.035));
-  catC(i) = ite(sageC(i) > 0.06, catF(i) * (1 - H / 0.05), catF(i));
+  accC(i) = accF(i) * (1 - min(1, H / (0.035 * ins.CATCH)));
+  catC(i) = ite(sageC(i) > 0.06 * ins.CATCH, catF(i) * (1 - H / (0.05 * ins.CATCH)), catF(i));
   calm(i) = 1 - 0.8 * accC(i);
   betaT(i) = ite(e.pluck(i) > 0, 0.23, ite((b0 > 0.07) & not(handOn), b0 + (0.07 - b0) * catC(i), b0))
   with { b0 = clamp(0.02, 0.25, place * (1 + (0.09 * d4C + 0.02 * d5C) * calm(i))); };

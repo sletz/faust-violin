@@ -3,8 +3,8 @@
 This repository ports Cremona (georgi/violin), a physically modelled solo
 violin, to Faust: `dsp/bowed.dsp` is the model, `dsp/violin.dsp` the product, and `web/` the original's
 page with the port in its AudioWorklet (`dsp/violin_web.dsp`, the same
-program with `web = 1`, compiled to WebAssembly). `dsp/viola.dsp` and
-`dsp/cello.dsp` are the same model with other constants, in tabs of the page and
+program with `web = 1`, compiled to WebAssembly). `dsp/viola.dsp`,
+`dsp/cello.dsp` and `dsp/bass.dsp` are the same model with other constants, in tabs of the page and
 of the plugin. `reference/` is the
 original repository as it was at the commit of `reference/UPSTREAM_COMMIT`;
 its model, the `<script type="text/plain" id="dsp">` element of

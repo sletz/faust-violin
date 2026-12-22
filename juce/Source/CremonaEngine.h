@@ -22,19 +22,21 @@
 #include <unordered_map>
 #include <vector>
 
+#include "bass_dsp.h"
 #include "cello_dsp.h"
 #include "viola_dsp.h"
 #include "violin_dsp.h"
 
 namespace cremona
 {
-// Constants of the original model. SIZE, here only the lines rebuilt for the display, is the cello's: the violin needs half of it
-constexpr int SIZE = 4096, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7, NUM_KNOBS = 11;
+// Constants of the original model. SIZE, here only the lines rebuilt for the display, is the bass's: the violin needs a quarter of it
+constexpr int SIZE = 8192, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7, NUM_KNOBS = 11;
 // The instruments (scripts/family.mjs, in its order, the one of the tabs): the lowest of their KEYS keys, the one of --time
-enum Instrument { VIOLIN, VIOLA, CELLO, NUM_INSTRUMENTS };
+enum Instrument { VIOLIN, VIOLA, CELLO, BASS, NUM_INSTRUMENTS };
 struct Info { const char* name; int low, key; std::unique_ptr<::dsp> (*make)(); };
 template <class T> std::unique_ptr<::dsp> make() { return std::make_unique<T>(); }
-const Info INSTRUMENT[NUM_INSTRUMENTS] = { { "Violin", 55, 69, make<violin_dsp> }, { "Viola", 48, 62, make<viola_dsp> }, { "Cello", 36, 50, make<cello_dsp> } };
+const Info INSTRUMENT[NUM_INSTRUMENTS] = { { "Violin", 55, 69, make<violin_dsp> }, { "Viola", 48, 62, make<viola_dsp> }, { "Cello", 36, 50, make<cello_dsp> },
+    { "Bass", 28, 38, make<bass_dsp> } };
 constexpr int KEYS = 46;
 enum Event { NOTE, LIFT, DYN, VIB, END, PLUCK, TREM, HAND, FINGER, LOAD };
 enum Tel { T_F0, T_TIME, T_LEAD, T_V, T_FORCE, T_BETA, T_BOW, T_GATE, T_LEVEL, T_COUNT, T_WEIGHT, T_PITCH = 14,

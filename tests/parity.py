@@ -8,12 +8,12 @@ page's keyboard handlers fire; and dsp/violin.dsp is rendered by faustprobe
 in double precision with the same knobs (--set) and the same note controls at
 the same frames (--at). Both compute in double, as the original does (its
 Float64Array state; the worklet's Float32Array output is not part of the
-model). --instrument viola or cello runs the same cases on its strings, dsp/viola.dsp or
-dsp/cello.dsp against the original model as scripts/family.mjs changes it. A case passes when the largest sample difference, on both channels,
+model). --instrument viola, cello or bass runs the same cases on its strings, dsp/viola.dsp,
+dsp/cello.dsp or dsp/bass.dsp against the original model as scripts/family.mjs changes it. A case passes when the largest sample difference, on both channels,
 stays 60 dB under the reference peak (--tolerance-db). The bound is the test:
 it is never moved to make a case pass.
 
-Usage: tests/parity.py [--instrument violin|viola|cello] [-k SUBSTRING] [--keep DIR] [--tolerance-db -60] [--json FILE] [-j N]
+Usage: tests/parity.py [--instrument violin|viola|cello|bass] [-k SUBSTRING] [--keep DIR] [--tolerance-db -60] [--json FILE] [-j N]
 Environment: FAUSTPROBE, NODE (default: from PATH).
 """
 
@@ -33,7 +33,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FAUSTPROBE = os.environ.get("FAUSTPROBE", "faustprobe")
 NODE = os.environ.get("NODE", "node")
-DSP = {i: ROOT / "dsp" / f"{i}.dsp" for i in ("violin", "viola", "cello")}
+DSP = {i: ROOT / "dsp" / f"{i}.dsp" for i in ("violin", "viola", "cello", "bass")}
 OPENS = {i: [int(x) for x in re.search(r"OPENS = \(([\d, ]+)\)", (ROOT / "dsp" / f"{i}.lib").read_text())[1].split(",")] for i in DSP}
 PRESETS = json.loads((ROOT / "presets" / "presets.json").read_text())
 

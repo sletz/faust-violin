@@ -32,12 +32,12 @@ This repository ports the **model** to Faust, with the controls of the page's
 live instrument, and makes a **web page** of it: the original page, with the
 Faust port in its AudioWorklet in place of the JavaScript model. The page and
 the plugin have a tab for each of the instruments made from the same model: the
-violin, a **viola** and a **cello**.
+violin, a **viola**, a **cello** and a **double bass**.
 
 - `dsp/bowed.dsp` — the model: the ten knobs of the page under the same names,
   ranges, defaults and units, and the note controls of its keyboard (`key`,
   `gate`, `velocity`, `Articulation`, `bow change`);
-- `dsp/violin.dsp`, `viola.dsp`, `cello.dsp` — the instruments, one line each:
+- `dsp/violin.dsp`, `viola.dsp`, `cello.dsp`, `bass.dsp` — the instruments, one line each:
   the model with the constants of `dsp/<instrument>.lib` (open strings, range,
   losses, filters of the body);
 - `dsp/<instrument>_tables.lib` — the body modes and the evenness tables,
@@ -159,9 +159,9 @@ it follows. The structure:
 
 ## The other instruments
 
-![The cello, in the 3D view of the page](docs/images/cello.jpg)
+<img src="docs/images/cello.jpg" width="49%" alt="The cello, in the 3D view of the page"> <img src="docs/images/bass.jpg" width="49%" alt="The double bass">
 
-The original has no viola and no cello. These are its violin with other
+The original has only the violin. The others are its violin with other
 constants, and nothing else: `dsp/cello.dsp` is
 
 ```faust
@@ -170,29 +170,38 @@ process = component("bowed.dsp")[ins = library("cello.lib");];
 
 `dsp/bowed.dsp` has the algorithm, once, and reads what depends on the
 instrument in `ins`: some fifteen constants (`dsp/violin.lib`, `viola.lib`,
-`cello.lib`) and the table of the body modes. The C++ that faust-rs makes of
-the violin did not change, but for the names in its metadata, when its
-constants moved there.
+`cello.lib`, `bass.lib`) and the table of the body modes. The C++ that
+faust-rs makes of the violin did not change, but for the names in its
+metadata, when its constants moved there.
 
-| | Violin | Viola | Cello |
-|---|---|---|---|
-| Open strings | G3 D4 A4 E5 | C3 G3 D4 A4 | C2 G2 D3 A3 |
-| Keys | 55–100 | 48–93 | 36–81 |
-| Air mode, low plate modes (Hz) | 274, 402, 452, 538 | 225, 330, 381, 457 | 102, 144, 176, 208 |
-| Body modes | 208, to 12.5 kHz | 217, to 11 kHz | 223, to 7.5 kHz |
-| Ringing of an open string | 1.9 s | 2.0 s | 2.4 s |
+| | Violin | Viola | Cello | Double bass |
+|---|---|---|---|---|
+| Open strings | G3 D4 A4 E5 | C3 G3 D4 A4 | C2 G2 D3 A3 | E1 A1 D2 G2 |
+| Keys | 55–100 | 48–93 | 36–81 | 28–73 |
+| Air mode, low plate modes (Hz) | 274, 402, 452, 538 | 225, 330, 381, 457 | 102, 144, 176, 208 | 61, 86, 106, 125 |
+| Body modes | 208, to 12.5 kHz | 217, to 11 kHz | 223, to 7.5 kHz | 235, to 5 kHz |
+| Ringing of an open string | 1.9 s | 2.0 s | 2.4 s | 3.0 s |
+| Length of an attack (`CATCH`) | 1 | 1.5 | 3 | 4.75 |
 
 The knobs and the player are the violin's: same names, ranges, defaults and
-presets, same strokes, vibrato and walks.
+presets, same strokes, vibrato and walks. One thing of the player changes. At
+the start of a stroke the original's bow is heavier and nearer the bridge, for
+some 50 ms, until the string catches. That is ten periods of a violin's G3 and
+two of a double bass's E1, and the string then often stayed in a motion with
+several slips per period. `CATCH` makes this last as many periods of the
+lowest string as on the violin. On held notes with bow changes, the time spent
+with several slips per period goes from 6.2 % to 0.6 % on the bass, from 2.4 %
+to 0.0 % on the cello and from 0.2 % to 0.0 % on the viola (the violin: 0.2
+%).
 
 **What they are worth.** The frequencies of the low modes follow the orders of
 magnitude of published modal analyses. The levels of the modes, the radiation
-and the losses of the strings are estimates, set by measuring the notes: at the
-default knobs each of the 46 semitones sounds with one slip of the bow per
-period, within 10 cents, at about the level of the violin. On the low strings of the
-cello, a bow that is light or near the fingerboard, or very heavy, can
-slip twice or more per period, where the violin does not. No measured
-instrument was used, and none was compared with them.
+and the losses of the strings are estimates, set by measuring the notes: at
+the default knobs each of the 46 semitones sounds with one slip of the bow per
+period, within 10 cents, at about the level of the violin. On the lowest
+string of the bass a very heavy bow can still slip twice per period, where the
+violin does not. No measured instrument was used, and none was compared with
+them.
 
 **Their reference.** `scripts/family.mjs` puts the same constants in the text
 of the original's JavaScript model. The result is the reference of each
@@ -201,10 +210,13 @@ violin with the original (`make parity`, `make web-check`, `make juce-check`).
 These tests say that the two programs are the same instrument, not that it
 sounds like a real one.
 
-**Their pieces** (`scripts/page/pieces.js`). The first ten bars of the Prélude of
-Bach's Suite No. 1, on the cello and an octave higher on the viola, and the
-violin's pieces and studies, lower by a fifth or a twelfth, without the Preludio. The
-gestures are those of the recorded violinist.
+**Their pieces** (`scripts/page/pieces.js`). The first ten bars of the Prélude
+of Bach's Suite No. 1, on the cello and an octave higher on the viola, and the
+violin's pieces and studies, lower by a fifth or a twelfth, without the
+Preludio. The bass has the *Ode to Joy* of Beethoven's ninth symphony, which
+the cellos and basses play first, and the same pieces two octaves lower,
+without the Chaconne and the chords, which strings tuned in fourths do not
+reach. The gestures are those of the recorded violinist.
 
 ## Web page
 
@@ -219,12 +231,13 @@ offers the page the interface of the original's `Violin` (`setParams`,
 (`web/faust-wasm-dsp.js`, the loader of faust-ceezy). The page still
 evaluates the model's script, for its constants.
 
-Two things are added to it. The **Violin**, **Viola** and **Cello** tabs
-(`scripts/page/instruments.js`, `.css`) change the model, the keyboard, the
-pieces, the range of the spectrum and the 3D view: a cello has deeper ribs, a
-higher bridge, an endpin and a shorter bow for its size, held on the side of
-the low string. The knobs are the player's and stay. The instrument that is
-left rings out.
+Two things are added to it. The **Violin**, **Viola**, **Cello** and **Bass**
+tabs (`scripts/page/instruments.js`, `.css`) change the model, the keyboard,
+the pieces, the range of the spectrum and the 3D view: a cello has deeper
+ribs, a higher bridge, an endpin and a shorter bow for its size, held on the
+side of the low string. The cello and the bass are seen upright, the scroll at
+the top. The knobs are the player's and stay. The instrument that is left
+rings out.
 
 The other is a tab beside the live physics: **Gestures**
 (`scripts/page/gestures.js`, `.css`). A piece does not move the knobs: the
@@ -274,20 +287,20 @@ original's render loop is the host of its events:
   `BowedString.shape` as the original does. Up to eight string steps per
   sample are followed, so the shapes need a rate of 22.5 kHz or more.
 
-**Fidelity** (`make web-check`, `tests/web_check.mjs`): the engine against
-the original model in Node, driven as the page's worklet drives them (events
+**Fidelity** (`make web-check`, `tests/web_check.mjs`): the engine against the
+original model in Node, driven as the page's worklet drives them (events
 between blocks of 128 frames, telemetry every `round(sr / 60)` frames): five
 live cases (legato, chords and bow changes, tremolo, pizzicato, hand bowing),
 knobs moved, 44.1 and 96 kHz, and every piece both as the page plays it
-(loaded on the live node, telemetry included) and as Export WAV renders it.
-A case passes when the audio stays 60 dB under the reference peak, every
-value of the telemetry within 1e-6 of its own peak, and no event waits. The four
+(loaded on the live node, telemetry included) and as Export WAV renders it. A
+case passes when the audio stays 60 dB under the reference peak, every value
+of the telemetry within 1e-6 of its own peak, and no event waits. The four
 values of the Gestures tab are compared too, with the variables of the
-original's `control()`.
-**30 / 30 cases pass** for each instrument: the audio within −145 dB (the
-float32 buffers of both), the telemetry within 7.8e-7 (the original keeps the mode energies in
-a Float32Array). The check fails when the string shapes are read one step
-off (19 of 30 cases).
+original's `control()`. **30 / 30 cases pass** for each instrument, 28 / 28
+for the bass, which has one piece less: the audio within −142 dB (the
+float32 buffers of both), the telemetry within 7.9e-7 (the original keeps the
+mode energies in a Float32Array). The check fails when the string shapes are
+read one step off (19 of 30 cases).
 
 **Cost.** Rendering *Jupiter* at 48 kHz (Apple M5), the page's
 WebAssembly build runs at about 17× real time in Node and in Chromium
@@ -348,39 +361,39 @@ audio stream of the browser, and there is none here), and the MIDI button
 shows the host's input or opens the audio and MIDI settings of the
 standalone application.
 
-**Fidelity** (`make juce-check`): the engine passes the cases of
-`make web-check`, **30 / 30** for each instrument. It is compiled with `-ffp-contract=off`: when
-the compiler fuses `start + t × fs` into one operation, a note of the live
-*Jupiter* starts one sample away from the original's, and the renders part
-there. `make juce-snapshot` plays the processor through MIDI (legato,
-release, pizzicato, controllers, state, each instrument at the ends of their
-keyboards, 22.05 to 192 kHz), then opens the editor and works it through its
-own buttons and tabs, in both directions, with a real-time audio thread. `auval` validates the AU.
+**Fidelity** (`make juce-check`): the engine passes the cases of `make
+web-check`, **30 / 30** for each instrument (28 / 28 for the bass). It is
+compiled with `-ffp-contract=off`: when the compiler fuses `start + t × fs`
+into one operation, a note of the live *Jupiter* starts one sample away from
+the original's, and the renders part there. `make juce-snapshot` plays the
+processor through MIDI (legato, release, pizzicato, controllers, state, each
+instrument at the ends of their keyboards, 22.05 to 192 kHz), then opens the
+editor and works it through its own buttons and tabs, in both directions, with
+a real-time audio thread. `auval` validates the AU.
 
 **Cost**: 21× to 24× real time at 48 kHz for a held note, telemetry
 included, about the same for each instrument (Apple M5, one core).
 
 ## Validation
 
-**Fidelity** (`make parity`, `tests/parity.py`). `tests/render_ref.mjs`
-loads the model from `reference/index.html` unchanged (the text of its
-`<script id="dsp">` element, the code the page runs) and renders a case with
-the events the page's handlers would fire; faustprobe renders
-`dsp/violin.dsp` in double with the same knobs and the same note controls at
-the same frames. A case passes when the largest sample difference, on both
-channels, stays 60 dB under the reference peak, and the idle frames (exact
-zeros) are the same. **66 / 66 cases pass; the worst difference is
-−225.6 dB, the median −249.1 dB** of the peak: the port computes the same
-samples as the original, to the last bits of double precision. Cases: open
-strings and stopped notes across the keyboard, legato on one string and
-across strings, a release to silence and a new note, staccato, bow changes,
-a six-second note (the bow reaches its end), tremolo, pizzicato (single,
-runs, then bowed, plucked while the violin rests), velocities, an expression change, the four playing
-styles, every knob at each bound, knobs moved during a note, the reverb
-switched on and off, and legato and pizzicato at 44.1, 96 and 192 kHz.
-The others pass the same cases on their strings against their own references:
-**66 / 66** each, the worst difference −222.2 dB for the viola, −208.5 dB for the
-cello.
+**Fidelity** (`make parity`, `tests/parity.py`). `tests/render_ref.mjs` loads
+the model from `reference/index.html` unchanged (the text of its `<script
+id="dsp">` element, the code the page runs) and renders a case with the events
+the page's handlers would fire; faustprobe renders `dsp/violin.dsp` in double
+with the same knobs and the same note controls at the same frames. A case
+passes when the largest sample difference, on both channels, stays 60 dB under
+the reference peak, and the idle frames (exact zeros) are the same. **66 / 66
+cases pass; the worst difference is −225.6 dB, the median −249.1 dB** of the
+peak: the port computes the same samples as the original, to the last bits of
+double precision. Cases: open strings and stopped notes across the keyboard,
+legato on one string and across strings, a release to silence and a new note,
+staccato, bow changes, a six-second note (the bow reaches its end), tremolo,
+pizzicato (single, runs, then bowed, plucked while the violin rests),
+velocities, an expression change, the four playing styles, every knob at each
+bound, knobs moved during a note, the reverb switched on and off, and legato
+and pizzicato at 44.1, 96 and 192 kHz. The others pass the same cases on their
+strings against their own references: **66 / 66** each, the worst difference
+−222.3 dB for the viola, −208.5 dB for the cello, −192.7 dB for the bass.
 
 The parity test found two bugs of the first version: Faust turns `fs / 48000`
 into `fs × (1/48000)`, 0.99999…, so the hall's first line was 1558 samples
@@ -398,26 +411,27 @@ four cases of `make parity` cover it.
 **Robustness** (`make check-robust`, faustcheck 0.4, `faustcheck.json`):
 `extremes` (56 renders), `jumps` (28), `reinit` (3), `long` (2 min at 192
 kHz), `sr` (44.1, 96, 192 kHz) and `precision` (single against double, 44.1 to
-192 kHz) all pass for every instrument, but for one second of `long` on the
-viola; no deviation is accepted in a baseline. At second 56 of its two minutes
-the levels of the single and of the double build differ by 1.09 %, for a limit
-of 1 %. It is not a drift: the other seconds are mostly within 0.2 % and the
-mean gap is 0.03 %. After a bow change the string catches 0.1 to 0.3 s earlier
-or later in one of the builds, then both agree again. The violin does it too,
-on notes that the check does not play (1.06 % on A3). `sr` renders 12 seconds:
-over 2, the slow random walks of the player, which draw other values at each
-rate, moved the level of the cello by 1.05 dB between 44.1 and 96 kHz, over
-the limit of 1 dB (the violin was at 0.9). Over twelve seeds the mean level is
-the same at every rate within about 0.1 dB. `precision` found one problem,
-fixed: the body's resonators in the original's direct form (`y = b·d + a1·y1 +
-a2·y2`, `a1` close to 2) move their poles when the coefficients are rounded to
-float, and the low modes feed the bridge back, so a single-precision build
-differed from the double one by 1.9e-3 in RMS level at 192 kHz. They are now
-written with the small coefficients `a1 − 2` and `a2 + 1` (the same filter; in
-double the samples move by about 1e-16): the gap is 2.6e-4 or less at every
-rate. The waveform of a float build still departs from the double one after a
-few milliseconds (a slip of the bow happens one step earlier or later), the
-level does not.
+192 kHz) all pass for every instrument, but for `long` on the cello and on the
+bass; no deviation is accepted in a baseline. In the second after the note, at
+−95 and −88 dB, the levels of the single and of the double build differ by 4.4
+% (0.4 dB) and 1.6 %, for a limit of 1 %. The ringing is not wrong: after a
+note of 3 s the two builds decay together, within 0.2 dB down to −100 dB.
+After 60 s of bowing the rounding has moved the string a little, so the bow
+leaves it in another state, and the quiet end starts from there. The violin
+does it too (up to 0.8 dB), under the level that the check looks at. `sr`
+renders 12 seconds: over 2, the slow random walks of the player, which draw
+other values at each rate, moved the level of the cello by 1.05 dB between
+44.1 and 96 kHz, over the limit of 1 dB (the violin was at 0.9). Over twelve
+seeds the mean level is the same at every rate within about 0.1 dB.
+`precision` found one problem, fixed: the body's resonators in the original's
+direct form (`y = b·d + a1·y1 + a2·y2`, `a1` close to 2) move their poles when
+the coefficients are rounded to float, and the low modes feed the bridge back,
+so a single-precision build differed from the double one by 1.9e-3 in RMS
+level at 192 kHz. They are now written with the small coefficients `a1 − 2`
+and `a2 + 1` (the same filter; in double the samples move by about 1e-16): the
+gap is 4.1e-4 or less at every rate. The waveform of a float build still
+departs from the double one after a few milliseconds (a slip of the bow
+happens one step earlier or later), the level does not.
 
 `faustprobe --check all` (block sizes 1, 7 and 512, reset, a second
 compilation) gives identical samples. Cost with faustprobe: 15× real time at
@@ -437,7 +451,7 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Body resonators | direct form | the same filter with small coefficients, for single precision (above) |
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
-| Viola, cello | none | the same program with other constants (*The other instruments*, above), in tabs of the page and of the plugin |
+| Viola, cello, double bass | none | the same program with other constants (*The other instruments*, above), in tabs of the page and of the plugin |
 | *Gestures* tab | none | the curves of what the player makes of five knobs, and the knobs that move with them (web page and plugin) |
 | Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe, 21× to 24× in the plugin |
 | Compiler | | faust-rs only (`ondemand`) |

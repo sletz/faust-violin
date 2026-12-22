@@ -8,6 +8,7 @@ BRIDGEF = 10000;
 RING = (2.4, 1.1, 0.35);
 RINGF = 146.8;
 LOSSF = 3400; LOSSD = 1000;
+CATCH = 3;                     // a period of its lowest string is three times as long as the violin's
 CORNERF = 1100;
 DRYF = 1500;
 HPF = 120;

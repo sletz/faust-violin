@@ -125,6 +125,8 @@ h1 { margin-right: 14px; white-space: nowrap; }
 #instruments button { padding: 2px 14px; font: 400 18px/1.35 var(--serif); }
 @media (max-width: 1280px) { h1 { margin-right: 6px; font-size: 23px; } h1 span { display: none; } #instruments button { padding: 2px 9px; } }
 @media (max-width: 1180px) { header { gap: 5px; } header .btn { padding: 7px; } header .btn, header #camera button { font-size: 12px; } header #camera button { padding: 5px; } #instruments button { padding: 2px 7px; font-size: 16px; } h1 { font-size: 20px; } }
+@media (max-width: 1100px) { header { gap: 4px; } header .btn { padding: 7px 5px; } header #camera button { padding: 5px 3px; } #instruments button { padding: 2px 4px; } }
+#keys { overflow: hidden; } /* the bass ends on a black key, of which half is on the keyboard */
 </style>
 </head>
 <body>
@@ -879,9 +881,10 @@ const PIECES = [
 ];
 // ── The pieces of the other instruments (scripts/page/pieces.js) ──
 // The violin's go down with the open strings, a fifth for the viola and a twelfth for the cello: each string then plays
-// what the violin's string plays, chords included.
+// what the violin's string plays, chords included. The bass, tuned in fourths, plays them two octaves lower, without the chords.
 const lower = (shift, how) => (id, key, more = {}) => { const p = PIECES.find(p => p.id === id); return { ...p, shift, ...(key && { note: `${p.note} Here ${key === true ? how : `in ${key}`}.` }), ...more }; };
-const onCello = lower(-19, 'a twelfth lower'), onViola = lower(-7, 'a fifth lower');
+const onCello = lower(-19, 'a twelfth lower'), onViola = lower(-7, 'a fifth lower'), onBass = lower(-24, 'two octaves lower');
+const score = (id, ...changes) => changes.reduce((s, [from, to]) => { if (!s.includes(from)) throw new Error(`${id}: ${from}`); return s.replace(from, to); }, PIECES.find(p => p.id === id).score);
 // Pitches and slurs of the ten bars checked against the Mutopia Project edition
 const PRELUDE = { id: 'prelude', group: 'Repertoire', title: 'Prélude', by: 'J. S. Bach', note: 'Suite No. 1 for cello solo, the first ten bars and a closing chord.', bpm: 66, phrase: 32, start: .8, lead: .2, vib: .35, release: .4,
   score: `${rep('!1 g2:1 !.85 d3~ b3~ a3 b3 d3 b3 d3', 2)} | ${rep('!1 g2 !.87 e3~ c4~ b3 c4 e3 c4 e3', 2)} | ${rep('!1.05 g2 !.9 f#3~ c4~ b3 c4 f#3 c4 f#3', 2)}
@@ -898,6 +901,16 @@ const FAMILY_PIECES = {
   cello: [PRELUDE, onCello('jupiter', true), onCello('chaconne', 'G minor'), onCello('caprice', 'D minor'), onCello('summer', 'C minor'),
     onCello('open', '', { note: 'C2, G2, D3 and A3, with one bow stroke each.' }), onCello('crescendo', '', { note: 'One D3, from pianissimo to fortissimo and back.' }),
     onCello('legato'), onCello('staccato'), onCello('solo')],
+  bass: [
+    // The theme as the cellos and basses give it alone the first time, with the F# of its twelfth bar before the beat
+    { id: 'joy', group: 'Repertoire', title: 'Ode to Joy', by: 'L. van Beethoven', note: 'Symphony No. 9, the theme as the basses first give it.', bpm: 138, phrase: 64, start: .6, lead: .2, vib: .5, release: .3,
+      score: `!.7 f#2:4 f#2~ g2 a2~ | a2 g2~ f#2 e2~ | d2 d2~ e2 f#2~ | f#2:6 e2:2~ e2:8 | f#2:4 f#2~ g2 a2~ | a2 g2~ f#2 e2~ | d2 d2~ e2 f#2~ | e2:6 d2:2~ d2:8
+        | !.8 e2:4 e2~ f#2 d2~ | e2 f#2:2~ g2~ f#2:4 d2~ | e2 f#2:2~ g2~ f#2:4 e2~ | d2 e2~ a1 !1 f#2:8 !.9 f#2:4~ g2 a2~ | a2 g2~ f#2 e2~ | d2 d2~ e2 f#2~ | !.8 e2:6 d2:2~ !.7 d2:8` },
+    onBass('jupiter', true), onBass('caprice', true, { score: score('caprice', ['a3+e4+c5+a5:9>', 'a3:9>']), note: 'Theme, variation 1 and the pizzicato of variation 9. Here two octaves lower.' }),
+    onBass('summer', true, { score: score('summer', ['g3+d4+bb4+g5:8>', 'g3:8>']) }),
+    { ...onBass('open', ''), shift: 0, note: 'E1, A1, D2 and G2, with one bow stroke each.', score: '!1.1 e1:7.6 a1 d2 g2' },
+    onBass('crescendo', '', { shift: -31, note: 'One D2, from pianissimo to fortissimo and back.' }),
+    onBass('legato'), onBass('staccato'), onBass('solo', '', { note: 'Long line, fast run and staccato.', score: score('solo', ['a4+e5:4/1', 'a4:4']) })],
 };
 const pieceById = id => PIECES.find(p => p.id === id);
 </script>
@@ -920,7 +933,7 @@ const makeStage = S => { // S: the stage of FAMILY
   // ── Violin outline (mm from the top of the body) and arching ──
   const bez = (p, n, out) => { for (let i = out.length ? 1 : 0; i <= n; i++) { const t = i / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; out.push([a * p[0] + b * p[2] + c * p[4] + d * p[6], a * p[1] + b * p[3] + c * p[5] + d * p[7]]); } };
   const half = [];
-  bez([0, 0, 0, 42, 24, 84, 74, 84], 34, half); bez([74, 84, 100, 84, 111, 65, 127, 78], 26, half); half.push([132.5, 75.5]);
+  const [out, along] = S.shoulder ?? [42, 24]; bez([0, 0, 0, out, along, 84, 74, 84], 34, half); bez([74, 84, 100, 84, 111, 65, 127, 78], 26, half); half.push([132.5, 75.5]);
   bez([132.5, 75.5, 139, 61, 150, 55.5, 172, 55.5], 24, half); bez([172, 55.5, 196, 55.5, 207, 66, 213.5, 90], 24, half); half.push([220, 93.5]);
   bez([220, 93.5, 229, 80, 243, 104, 277, 104], 26, half); bez([277, 104, 324, 104, 356, 62, 356, 0], 36, half);
   const widthAt = s => { for (let i = 1; i < half.length; i++) if (half[i][0] >= s) { const a = half[i - 1], b = half[i], d = b[0] - a[0]; return d < 1e-6 ? b[1] : lerp(a[1], b[1], (s - a[0]) / d); } return 0; };
@@ -994,7 +1007,7 @@ const makeStage = S => { // S: the stage of FAMILY
       for (let i = 0; i < 4; i++) { const x = -3.44 - [0, .27, .4, .13][i] - .02, side = i < 2 ? 1 : -1, y = -.13 - (-L - x) * .3 + .01; m.lathe([x, y, -side * .15], [0, 0, side], [1, 0, 0], [[0, 0], [0, .03], [.32, .036], [.36, .05], [.38, .042], [.4, .055]]); m.lathe([x, y, side * .25], [0, 0, side], V.norm([1, .5 * (i - 1.5), 0]), [[0, .05], [.03, .075], [.09, .12], [.15, .128], [.2, .1], [.225, .04], [.23, 0]], .42); } });
     // Nut, and the fine tuner of the E string
     part(MAT.PEARL, m => m.loft([-1, 1].map(k => { const s = [], x = -L - .018 + k * .02; for (let i = 0; i <= 8; i++) { const z = .121 * (1 - i / 4); s.push([x, -.07 - crown(z, R_FB) + (k > 0 ? .008 : .013), z]); } s.push([x, -.15, -.118], [x, -.15, .118]); return s; })));
-    if (S.endpin) part(MAT.METAL, m => m.lathe([1.7, BACK / 2, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .024], [1.25, .024], [1.36, .004], [1.36, 0]])); // the endpin
+    if (S.endpin) part(MAT.EBONY, m => m.lathe([1.7, BACK / 2, 0], [1, 0, 0], [0, 1, 0], [[0, 0], [0, .024], [.95, .024], [1.06, .004], [1.06, 0]])); // the endpin, black as one in carbon fibre: steel flares in this light
     part(MAT.METAL, m => { m.lathe([.80, .372, -.128], [0, 1, 0], [1, 0, 0], [[0, 0], [0, .013], [.045, .013], [.047, .027], [.066, .027], [.069, .022], [.069, 0]]); m.box([.71, .384, -.124], [.1, .006, .012]); });
     part(MAT.SILK, m => { for (let i = 0; i < 4; i++) { const tube = (a, b, r) => m.grid(1, 6, (u, v) => { const p = V.add(a, V.sub(b, a), u), q = v * TAU; return [p[0], p[1] + Math.sin(q) * r, p[2] + Math.cos(q) * r]; }, { wrap: true }), b = stringAt(i, 0), n = stringAt(i, -L); tube(b, [.63, .392 - i % 3 * .004, zBridge[i] * .72], .0062); const x = -3.46 - [0, .27, .4, .13][i]; tube(n, [x, -.13 - (-L - x) * .3 + .03, zNut[i] * .5], .005); } const g = [[.09], [-.09]]; for (const [z] of g) m.grid(8, 6, (u, v) => { const x = lerp(1.56, 1.72, u), q = v * TAU; return [x, .12 - u * u * .24 + Math.sin(q) * .011, z * (1 - u * .6) + Math.cos(q) * .011]; }, { wrap: true }); });
     // Bridge: two cut-out faces and a wall along each contour
@@ -1174,6 +1187,11 @@ const makeStage = S => { // S: the stage of FAMILY
     fingers: { yaw: -.72, pitch: .55, dist: 6.0, target: [-2.05, .08, 0], ap: 32, focus: [-2.1, .15, 0] },
     player: { yaw: 1.32, pitch: .30, dist: 6.6, target: [-.75, .2, 0], ap: 40, focus: [-.35, .45, 0] },
   };
+  if (S.upright) Object.assign(shots, {
+    wide: { yaw: Math.PI / 2, pitch: 1.46, dist: 18.6, target: [-.80, 0, 0], ap: 14, focus: [-.5, .3, 0] },
+    bridge: { yaw: Math.PI / 2 - .35, pitch: 1.02, dist: 5.6, target: [-.3, .22, 0], ap: 30, focus: [-.3, .45, 0] },
+    fingers: { yaw: Math.PI / 2 + .45, pitch: 1.0, dist: 6.4, target: [-2.1, .08, 0], ap: 28, focus: [-2.1, .15, 0] },
+  });
   let shot = 'wide', auto = false, autoT = 0, center = [0, 0], fit = 1, proj, viewM, eye = [0, 0, 1], clock = 0;
   const live = { bow: .3, lift: 1, z: 0, ang: 0, x: -.36, env: new Float32Array(4 * SHAPE), shape: new Float32Array(4 * SHAPE), pitch: [...OPEN], modes: new Float32Array(12), w: [0, 0, 1, 0], vib: 0, vibGoal: 0, glow: [0, 0, 0, 0] };
   const dust = new Float32Array(420 * 7); let dn = 0;
@@ -1231,7 +1249,7 @@ const makeStage = S => { // S: the stage of FAMILY
     const c = k(auto ? .5 : 3.4); view.yaw += (goal.yaw - view.yaw) * c; view.pitch += (goal.pitch - view.pitch) * c; view.dist += (goal.dist - view.dist) * c; view.ap += (goal.ap - view.ap) * c; for (let i = 0; i < 3; i++) { view.target[i] += (goal.target[i] - view.target[i]) * c; view.focus[i] += (goal.focus[i] - view.focus[i]) * c; }
   }
   function camera() {
-    const yaw = view.yaw + Math.sin(clock * .13) * .03, pitch = view.pitch + Math.sin(clock * .17 + 1) * .012, asp = W / H, wideFix = Math.max(1, 1.72 / asp) * fit, d = view.dist * (shot === 'wide' ? wideFix : Math.sqrt(wideFix));
+    const yaw = view.yaw + Math.sin(clock * .13) * .03, pitch = view.pitch + Math.sin(clock * .17 + 1) * .012, asp = W / H, wideFix = Math.max(1, (S.upright ? .8 : 1.72) / asp) * fit, d = view.dist * (shot === 'wide' ? wideFix : Math.sqrt(wideFix));
     eye = V.add(view.target, [Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d, Math.cos(yaw) * Math.cos(pitch) * d]); viewM = lookAt(eye, view.target);
     const f = 1 / Math.tan(.25), n = .8, z = 60; proj = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, -center[0], -center[1], (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]); return mul(proj, viewM);
   }
@@ -1294,7 +1312,8 @@ const params = CONTROLS.map(c => c[4]), NOTES = 'C C♯ D E♭ E F F♯ G A♭ A
 const INSTRUMENTS = { // open strings; first and last octave of the computer keys, the one they start in; spectrum: lowest frequency, highest over lowest, lines; samples of the waveform; the 3D view
   violin: {"id":"violin","name":"Violin","open":[55,62,69,76],"bases":[48,84],"base":60,"spectrum":[200,60,[500,1000,2000,5000]],"range":"200 Hz to 12 kHz","wave":1100,"stage":{"size":1,"back":-0.345,"top":0.478,"board":0.151,"heel":0.2,"bow":[1,1],"side":1}},
   viola: {"id":"viola","name":"Viola","open":[48,55,62,69],"bases":[48,84],"base":48,"spectrum":[130,70,[200,500,1000,2000,5000]],"range":"130 Hz to 9 kHz","wave":1500,"stage":{"size":1.15,"back":-0.37,"top":0.482,"board":0.152,"heel":0.23,"bow":[0.93,0.87],"side":1}},
-  cello: {"id":"cello","name":"Cello","open":[36,43,50,57],"bases":[36,72],"base":48,"spectrum":[60,100,[100,200,500,1000,2000]],"range":"60 Hz to 6 kHz","wave":2000,"stage":{"size":2.12,"back":-0.6,"top":0.544,"board":0.171,"heel":0.5,"bow":[0.6,0.455],"side":-1,"endpin":true}},
+  cello: {"id":"cello","name":"Cello","open":[36,43,50,57],"bases":[36,72],"base":48,"spectrum":[60,100,[100,200,500,1000,2000]],"range":"60 Hz to 6 kHz","wave":2000,"stage":{"size":2.12,"back":-0.6,"top":0.544,"board":0.171,"heel":0.5,"bow":[0.6,0.455],"side":-1,"endpin":true,"upright":true}},
+  bass: {"id":"bass","name":"Bass","open":[28,33,38,43],"bases":[24,60],"base":36,"spectrum":[35,100,[50,100,200,500,1000,2000]],"range":"35 Hz to 3.5 kHz","wave":3400,"stage":{"size":3.2,"back":-0.62,"top":0.56,"board":0.176,"heel":0.5,"bow":[0.5,0.3],"side":-1,"endpin":true,"shoulder":[20,44],"upright":true}},
 };
 let instrument = INSTRUMENTS.violin; // the tab that is open (scripts/page/instruments.js)
 const press = (box, b) => box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -1517,7 +1536,7 @@ function drawFilm(t) {
 }
 const smooth01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
-// ── Instruments (scripts/page/instruments.js): the Violin, Viola and Cello tabs. Each has its model, its open strings, its keyboard,
+// ── Instruments (scripts/page/instruments.js): the Violin, Viola, Cello and Bass tabs. Each has its model, its open strings, its keyboard,
 // its pieces and its 3D view; the knobs are the player's and stay. The instrument that is left rings out on its own.
 const instrumentTabs = Object.values(INSTRUMENTS).map(i => { const b = make('button', $('#instruments'), i.name); b.setAttribute('aria-pressed', i === instrument); b.onclick = () => setInstrument(i.id); return b; });
 function setInstrument(id, quiet) { // quiet: the plugin has already changed, nothing to send

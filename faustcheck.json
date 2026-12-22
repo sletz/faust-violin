@@ -5,7 +5,8 @@
  "cases": [
   {"dsp": "dsp/violin.dsp", "name": "violin"},
   {"dsp": "dsp/viola.dsp", "name": "viola"},
-  {"dsp": "dsp/cello.dsp", "name": "cello"}
+  {"dsp": "dsp/cello.dsp", "name": "cello"},
+  {"dsp": "dsp/bass.dsp", "name": "bass"}
  ],
  "baselines": {
   "extremes": "tests/extremes-baseline.json",
