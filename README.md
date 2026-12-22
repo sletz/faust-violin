@@ -119,6 +119,13 @@ it follows. The structure:
   2e-6, no pluck), so the strings stop as they do in `Violin.render`; the body
   and the hall are in `ondemand`s too, frozen while idle and, for the hall,
   while the reverb knob is at 0, as in the original.
+- **State.** What only `control()` writes (the smoothed knobs, the random
+  walks, the bow's speed, the vibrato's phase) lives in its block, as small
+  recursions that advance once per run (`lag`, `lagFrom`) and whose outputs
+  hold in between. What the events write too, and what the step computes from
+  the outputs of the blocks, goes round the outer recursion. The blocks take
+  their inputs as one list (`named`), and a record gives its fields their
+  names (`evState`, `ctlOut`, `stState`): `e.gate`, `c.wt(i)`, `s.bowPos`.
 - **Strings.** The delay lines are the values written by the recursion, read
   one step late (`W @ (j - 1)` for a value written `j` steps ago); the
   Lagrange and linear taps are written out with the products of `tap()` and

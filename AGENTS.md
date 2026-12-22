@@ -77,6 +77,17 @@ out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
    clamp cost a quarter of the WebAssembly build's time. In `INIT`, a state
    variable that starts at 0 is `_`; only the others go through `from(v)`.
 
+9. **Where the state lives.** What only `control()` writes stays inside
+   `violinControl`, with `lag`, `lagFrom` or a small recursion. What the
+   events write too goes round the outer recursion. So does what the step
+   computes from the output of a block (`cr`, `thud`, `band`): in a recursion
+   of its own, it makes faust-rs emit the block once more, and the web build
+   was 2.5 times slower. Time a change of this kind, the samples do not show it.
+10. **Fields have names.** A block is `named(n, f)`, its list is read through
+   a record (`evState`, `ctlOut`, `stState`). The order of the outputs of
+   `fire`, `violinControl` and `step`, of `INIT` and of the record must agree;
+   `dsp/cremona_web.dsp` lists the outputs that the page's engine reads.
+
 ## Git
 
 - Commit only when the user asks; one commit per coherent change, with a
