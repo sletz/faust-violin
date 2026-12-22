@@ -235,7 +235,11 @@ switched on and off, and legato and pizzicato at 44.1, 96 and 192 kHz.
 The parity test found two bugs of the first version: Faust turns `fs / 48000`
 into `fs × (1/48000)`, 0.99999…, so the hall's first line was 1558 samples
 instead of 1559 (the division is kept with `opaque()`); and a pluck counts
-for the idle test in the sample it is fired.
+for the idle test in the sample it is fired. Another bug was outside its
+rates: under 27.8 kHz the original leaves out the body modes above 0.45 fs;
+the port ran them with their output silenced, and above the Nyquist frequency
+they are unstable, so the output became NaN after a few seconds (at 22.05 and
+16 kHz). They are no longer excited; `make check` renders a note at 16 kHz.
 
 **Robustness** (`make check-robust`, faustcheck 0.4, `faustcheck.json`):
 `extremes` (56 renders), `jumps` (28), `reinit` (3), `long` (2 min at

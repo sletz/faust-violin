@@ -38,6 +38,7 @@ check:
 	"$(FAUSTRS)" dsp/cremona.dsp -o /dev/null
 	"$(FAUSTRS)" -single dsp/cremona.dsp -o /dev/null
 	"$(FAUSTRS)" dsp/cremona_web.dsp -o /dev/null
+	"$(FAUSTPROBE)" --double --in zero --quiet --sr 16000 -n 48000 --at 2400 gate=1 dsp/cremona.dsp
 	FAUSTPROBE="$(FAUSTPROBE)" "$(NODE)" scripts/check_params.mjs
 	"$(NODE)" scripts/gen_tables.mjs --check
 	"$(NODE)" scripts/gen_presets.mjs --check

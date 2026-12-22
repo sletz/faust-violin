@@ -110,17 +110,18 @@ with {
     al = sin(w) / 2 / nth(tb.modeQ, i);
     a0 = 1 + al;
     sw = sin(w / 2);
-    b = al / a0; a1 = 2 * cos(w) / a0; a2 = (al - 1) / a0;
+    b = keep(i) * al / a0; a1 = 2 * cos(w) / a0; a2 = (al - 1) / a0;
     c1 = (-4 * sw * sw - 2 * al) / a0; e2 = 2 * al / a0;
   };
-  // Below 27.8 kHz the original list stops at 0.45 fs (the same random draws, a shorter list).
+  // Below 27.8 kHz the original list stops at 0.45 fs (the same random draws, a
+  // shorter list): the modes above are not excited (they would be unstable above
+  // the Nyquist frequency), and stay at 0.
   keep(i) = freq(i) < FS * 0.45;
-  mode(i) = (step ~ (_, _)) : (_, !)
+  y(i) = (step ~ (_, _)) : (_, !)
   with {
     r = resonator(i);
     step(y1, y2) = r.b * d + (2 * y1 - y2) + (r.c1 * y1 + r.e2 * y2), y1;
   };
-  y(i) = mode(i) * keep(i);
   lsum = sum(i, N, nth(tb.modeGL, i) * y(i));
   rsum = sum(i, N, nth(tb.modeGR, i) * y(i));
   v = sum(i, 4, y(i));
