@@ -29,7 +29,8 @@ mouse, pieces played from scores with gestures measured from a real violinist
 (URMP data set), WAV and video export.
 
 This repository ports the **model** to Faust, with the controls of the page's
-live instrument:
+live instrument, and makes a **web page** of it: the original page, with the
+Faust port in its AudioWorklet in place of the JavaScript model.
 
 - `dsp/cremona.dsp` — the instrument: the ten knobs of the page under the
   same names, ranges, defaults and units, and the note controls of its
@@ -37,11 +38,17 @@ live instrument:
 - `dsp/cremona_tables.lib` — the 208 body modes and the evenness tables,
   generated from `reference/index.html` by the original's own code
   (`make tables`);
+- `dsp/cremona_web.dsp` — the build of the web page: the same program with
+  the port through which the page drives the model (events, scores, the
+  recorded player, hand bowing) and the values it displays;
+- `web/` — the page (`web/index.html`, generated from
+  `reference/index.html` by `scripts/gen_web.mjs`), its worklet and the
+  engine that runs the WebAssembly build (`make web`, `make web-serve`);
 - `presets/presets.json` — the four playing styles of the page (Warm,
   Bright, Soft, Aggressive), generated the same way (`make presets`);
 - `reference/` — georgi/violin at the commit of `reference/UPSTREAM_COMMIT`;
-- `tests/` — the parity test: the original model run in Node against the
-  port.
+- `tests/` — the parity tests: the original model run in Node against the
+  port (`make parity`) and against the web engine (`make web-check`).
 
 **License.** georgi/violin has no license file: its code is all rights
 reserved by default. The port is a translation of it, so this repository
@@ -60,6 +67,9 @@ make help          # the list of targets
 make check         # compile with faust-rs, the knobs against the page, tables and presets up to date
 make parity        # the port vs the original model, 62 cases (about 15 s)
 make check-robust  # the port as a Faust program: extremes, jumps, reinit, long, sr, precision (about 2 min)
+make web           # web/dsp/cremona.wasm and web/index.html
+make web-check     # the web engine vs the original model: live play and every piece, 30 cases (about 2.5 min)
+make web-serve     # the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp           # generated/cremona.cpp (faust-rs)
 ```
 
@@ -120,6 +130,59 @@ it follows. The structure:
   (`Body` constructor), the evenness of each semitone from `Body.evenness`,
   both computed by `scripts/gen_tables.mjs` with the original's code.
 
+## Web page
+
+`make web` compiles `dsp/cremona_web.dsp` to WebAssembly in double
+precision (`web/dsp/cremona.wasm` and its JSON) and writes `web/index.html`
+from the original page. The page is the original one: 3D view, keyboard,
+MIDI, hand bowing, the pieces with the gestures of the recorded violinist,
+the *Human player* toggle, WAV and video export. Only its AudioWorklet
+changes: `web/cremona-processor.js` runs `web/cremona-engine.js`, which
+offers the page the interface of the original's `Violin` (`setParams`,
+`load`, `stop`, `fire`, `render`, `telemetry`) on top of the Faust program
+(`web/faust-wasm-dsp.js`, the loader of faust-ceezy). The page still
+evaluates the model's script, for its constants.
+
+The physics and the player run in Faust; the engine is their host, as the
+original's render loop is the host of its events:
+
+- **Events.** `fire()` and the events of a score reach the program through
+  K = 8 event slots (`ev<k> n, type, a..e, neg`), applied in slot order in
+  the sample where their counter changes. The engine splits a block at the
+  sample where `Violin.render` fires the next event of the score, so every
+  event lands on its sample; events beyond eight in one sample would wait one
+  sample (`make web-check` counts them: none). `load` is an event of its own
+  (type 9: `fire(END)`, the dynamic, the start of the score, the mean bow
+  speed of the track). The main build's note controls go through the same
+  `fire`.
+- **The recorded player.** The engine hands the program the frames of the
+  track around the one being read (`tr<j> <c>`, eight frames, at most one
+  write per frame); the program interpolates them as `Violin.control` does.
+- **Display.** On request (`tel`) the program outputs, at the last sample of a
+  block, what `Violin.telemetry` reads, the energy of the body's modes
+  included. For the string shapes and the stroboscope it outputs, per sample,
+  the frequency and delays of each string and the values written into its
+  two delay lines in this sample; the engine rebuilds the lines and runs
+  `BowedString.shape` as the original does. Up to eight string steps per
+  sample are followed, so the shapes need a rate of 22.5 kHz or more.
+
+**Fidelity** (`make web-check`, `tests/web_check.mjs`): the engine against
+the original model in Node, driven as the page's worklet drives them (events
+between blocks of 128 frames, telemetry every `round(sr / 60)` frames): five
+live cases (legato, chords and bow changes, tremolo, pizzicato, hand bowing),
+knobs moved, 44.1 and 96 kHz, and every piece both as the page plays it
+(loaded on the live node, telemetry included) and as Export WAV renders it.
+A case passes when the audio stays 60 dB under the reference peak, every
+value of the telemetry within 1e-6 of its own peak, and no event waits.
+**30 / 30 cases pass**: the audio within −148 dB (the float32 buffers of
+both), the telemetry within 6.4e-7 (the original keeps the mode energies in
+a Float32Array). The check fails when the string shapes are read one step
+off (19 of 30 cases).
+
+**Cost.** The page runs the WebAssembly build at about 5× real time at
+48 kHz in Node and renders a WAV at about 10× real time in Chromium (Apple
+M5), where the original's JavaScript runs at about 30×.
+
 ## Validation
 
 **Fidelity** (`make parity`, `tests/parity.py`). `tests/render_ref.mjs`
@@ -130,7 +193,7 @@ the events the page's handlers would fire; faustprobe renders
 the same frames. A case passes when the largest sample difference, on both
 channels, stays 60 dB under the reference peak, and the idle frames (exact
 zeros) are the same. **62 / 62 cases pass; the worst difference is
-−225.5 dB, the median −249.1 dB** of the peak: the port computes the same
+−225.7 dB, the median −249.0 dB** of the peak: the port computes the same
 samples as the original, to the last bits of double precision. Cases: open
 strings and stopped notes across the keyboard, legato on one string and
 across strings, a release to silence and a new note, staccato, bow changes,
@@ -166,12 +229,15 @@ compilation) gives identical samples. Cost with faustprobe: 12× real time at
 
 | | Original | Port |
 |---|---|---|
-| Pieces, scores, the recorded player | `load()` plays a score, `track` gives the gestures of the URMP violinist; the *Human player* toggle fades them | not ported: the instrument is played live (without a score the human amount has no effect in the original either) |
-| Hand bowing | the mouse moves the bow (`EV.HAND`, `EV.FINGER`) | not ported |
+| Pieces, scores, the recorded player | `load()` plays a score, `track` gives the gestures of the URMP violinist; the *Human player* toggle fades them | ported in the web build (`dsp/cremona_web.dsp`, `web/`); `dsp/cremona.dsp` is played live, without a score (where the human amount has no effect in the original either) |
+| *Human player* toggle | `p[10]` is taken only when a `Violin` is built (`setParams(p, true)`): the toggle changes the WAV export, not the live node | the same in the web build (`human` is read at the first sample) |
+| Hand bowing | the mouse moves the bow (`EV.HAND`, `EV.FINGER`) | ported in the web build |
+| Events in one sample | any number | eight in the web build; more would wait one sample (none in the pieces) |
 | Returning to a held key | the page keeps a stack of held keys: releasing the top key slurs back to the one below with a 35 ms glide | the stack is the host's; a key change while the gate is held is a slur with the note-on glide (25 ms + 4 ms per semitone) and its `DYN(velocity)` |
 | Recovery | `recover()` rebuilds the resonators when the output is not finite or above 50 | not ported; no setting found by faustcheck (extremes, jumps) makes the output non-finite |
 | Evenness at other rates | `Body.evenness(fs)` at the actual rate | tables at 32, 44.1, 48, 88.2, 96, 176.4 and 192 kHz; another rate uses the nearest |
 | Body resonators | direct form | the same filter with small coefficients, for single precision (above) |
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
-| Display | telemetry, stroboscope, 3D view, analysers | not ported |
+| Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
+| Speed | the JavaScript model, about 30× real time in Node | about 5× real time in WebAssembly, 12× with faustprobe |
 | Compiler | | faust-rs only (`ondemand`) |

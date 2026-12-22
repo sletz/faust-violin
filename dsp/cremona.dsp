@@ -8,7 +8,8 @@ declare options "[midi:on]";
 // <script type="text/plain" id="dsp">: classes BowedString, Body, Hall and Violin.
 // Every block below names the method it follows. "fire" are the events the
 // page sends to the model; the port derives them from the note controls as the
-// page's keyboard handlers do (noteOn, noteOff, the space bar).
+// page's keyboard handlers do (noteOn, noteOff, the space bar), and the web build
+// (dsp/cremona_web.dsp) also takes them from its page (Host port, below).
 //
 // Rates. The control logic runs every CTL = 16 samples (Violin.control), the
 // strings OS times per sample (Violin.os = round(180000 / fs)): here an
@@ -79,8 +80,10 @@ rebowUI = button("h:Cremona/v:[0]Note/[4]bow change");
 // Body constructor: the resonators of the modes (dsp/cremona_tables.lib, made
 // by the original's own code), one output per microphone, the low-mode bridge
 // mobility v (Body.run: the sum of the first four), the dry path and the
-// high-pass below the air mode.
-body(x, amount) = hp(lsum * amount + dry), hp(rsum * amount + dry), v
+// high-pass below the air mode. Then, when tel is set (web build), the energy
+// of the modes in twelve bands, as Violin.telemetry adds it to t[22 + k].
+body(x, amount, tel) = hp(lsum * amount + dry), hp(rsum * amount + dry), v,
+                       ((tel, par(i, N, (y(i), y(i)'))) : ondemand(bands))
 with {
   N = tb.nModes;
   d = x - x'';                                   // Body.run: d = x - x2
@@ -109,6 +112,16 @@ with {
   lsum = sum(i, N, ba.take(i + 1, tb.modeGL) * y(i));
   rsum = sum(i, N, ba.take(i + 1, tb.modeGR) * y(i));
   v = y(0) + y(1) + y(2) + y(3);
+  // Violin.telemetry: k = i < 4 ? i : min(11, 4 + log2(f / 600) * 2.1 | 0),
+  // c = a1 / (1 - a2), q = (y1 c - y2) / sqrt(max(.0004, 1 - c c)),
+  // t[22 + k] += .45 sqrt(y1 y1 + q q) |gl|
+  band(i) = ite(i < 4, i, min(11, int(4 + log(ba.take(i + 1, tb.modeFreq) / 600) / log(2) * 2.1)));
+  energy(i, y1, y2) = 0.45 * sqrt(y1 * y1 + q * q) * abs(ba.take(i + 1, tb.modeGL))
+  with {
+    c = (coef(i) : (!, _, !)) / (1 - (coef(i) : (!, !, _)));
+    q = (y1 * c - y2) / sqrt(max(0.0004, 1 - c * c));
+  };
+  bands = par(i, N, energy(i)) <: par(kb, 12, (par(i, N, *(band(i) == kb)) :> _));
   k = 1 - exp(-TAU * 2600 / FS);
   lp = (\(p).(p + k * (x - p))) ~ _;
   dry = lp * 0.4 * (1 - amount);
@@ -174,13 +187,19 @@ limit(x) = ite(abs(x) < 0.7, x, ma.signum(x) * (0.7 + 0.28 * ma.tanh((abs(x) - 0
 // Outputs: the decimated sum x (after the fourth-order filter of the
 // constructor), the random state of string 0 (shared with Violin.rnd), the
 // wave arriving at the bridge of each string (BowedString.f) and the remaining
-// steps of each pluck (BowedString.extN).
+// steps of each pluck (BowedString.extN); then, for the display of the web
+// build (BowedString.shape and the stroboscope of Violin.render), the delays
+// db and dn of each string, whether it slipped during this sample
+// (BowedString.slipped), and the last HIST values written in its bridge-side
+// and nut-side lines, from which the page rebuilds the lines.
 strings(ctl, mob, seedIn, vbT, noise,
         dbT0, dnT0, dbF0, dnF0, lossP0, gLoss0, NT0, gain0, plk0, iext0,
         dbT1, dnT1, dbF1, dnF1, lossP1, gLoss1, NT1, gain1, plk1, iext1,
         dbT2, dnT2, dbF2, dnF2, lossP2, gLoss2, NT2, gain2, plk2, iext2,
         dbT3, dnT3, dbF3, dnF3, lossP3, gLoss3, NT3, gain3, plk3, iext3)
-  = x, seed(0), coreF(0), coreF(1), coreF(2), coreF(3), extN(0), extN(1), extN(2), extN(3)
+  = x, seed(0), coreF(0), coreF(1), coreF(2), coreF(3), extN(0), extN(1), extN(2), extN(3),
+    par(i, 4, db(i)), par(i, 4, dn(i)), par(i, 4, slipped(i)),
+    par(i, 4, par(j, HIST, coreW(i, 6) @ j)), par(i, 4, par(j, HIST, coreW(i, 7) @ j))
 with {
   pick(i, a, b, c, d) = ba.take(i + 1, (a, b, c, d));
   dbT(i) = pick(i, dbT0, dbT1, dbT2, dbT3);   dnT(i) = pick(i, dnT0, dnT1, dnT2, dnT3);
@@ -266,7 +285,7 @@ with {
          lb1, ln1, x11, y11, y21, sk1, bri1, nut1, tb1, tn1,
          lb2, ln2, x12, y12, y22, sk2, bri2, nut2, tb2, tn2,
          lb3, ln3, x13, y13, y23, sk3, bri3, nut3, tb3, tn3)
-      = par(i, 4, next(i)), par(i, 4, f(i))
+      = par(i, 4, next(i)), par(i, 4, f(i)), par(i, 4, slipping(i))
     with {
       S(i, k) = ba.take(10 * i + k + 1, (
         lb0, ln0, x10, y10, y20, sk0, bri0, nut0, tb0, tn0,
@@ -280,7 +299,9 @@ with {
       f(i) = tapL(bri(i), db(i));     // incoming()
       vBridge = 0.0021 * (f(0) + f(1) + f(2) + f(3)) + mob;   // render: vb
 
-      next(i) = lbN, xN, xN, a, b, 1 - stickN, vN + u, vB + u, tN + TORS * u, tB + TORS * u
+      next(i) = junction(i) : (si.bus(10), !);
+      junction(i) = lbN, xN, xN, a, b, 1 - stickN, vN + u, vB + u, tN + TORS * u, tB + TORS * u,
+                    bowing(i) & stick(i) & not(stuck)
       with {
         lbN = lb(i) + (1 - pB) * (f(i) - lb(i));
         vB = vBridge - 0.9985 * lbN;
@@ -307,9 +328,14 @@ with {
         u = ite(bowing(i), u0, 0) + extAdd(i);
         stickN = ite(bowing(i), stuck, 1);
       };
+      // advance: if (this.stick && !stick) this.slipped = true
+      slipping(i) = junction(i) : (si.block(10), _);
     };
   };
-  coreF(i) = core : ba.selector(40 + i, 44);
+  coreF(i) = core : ba.selector(40 + i, 48);
+  coreW(i, k) = core : ba.selector(10 * i + k, 48);   // 6: the value written in bri, 7: in nut
+  // render: s.slipped is read and cleared once per sample, after the os steps
+  slipped(i) = (\(p).(ite(sub0, 0, p) | (core : ba.selector(44 + i, 48)))) ~ _;
 
   // render: the weighted sum at the bridge and the fourth-order decimation filter
   fsum = coreF(0) * gain(0) + coreF(1) * gain(1) + coreF(2) * gain(2) + coreF(3) * gain(3) + 1e-15;
@@ -323,61 +349,247 @@ with {
   x = aa(1.3066, aa(0.5412, fsum));
 };
 
+//============================ Host port (web build) =========================
+// The page drives the model through Violin.fire, Violin.load and the gestures
+// of a recorded player (the track). The web build (dsp/cremona_web.dsp sets
+// web = 1) has the controls through which its host passes them; this build
+// has none of them and is played with the note controls above.
+//   ev<k> n, type, a..e, neg   K event slots, applied in the order of k in the
+//                              sample where the counter n changes: Violin.fire
+//                              (type, a, b, c, d, e); neg is 1 when the
+//                              original's time is negative during this event
+//                              (no score playing). type 9 is Violin.load:
+//                              fire(END), dyn = dynT, start = clock + a * fs,
+//                              even0 = b (mean bow speed of the track), c
+//                              track frames (0: no track).
+//   playing                    1 while a score plays (Violin.time >= 0).
+//   tr<j> <c>                  the track: column c of the frames f with f % 8 == j,
+//                              which the host keeps around the frame being read.
+//   tel                        a counter: a change asks for Violin.telemetry.
+//   human                      p[10], the share of the recorded gestures,
+//                              taken at the first sample as the original does.
+web = 0;
+K = 8;
+webOr(widget, other) = case { (0) => other; (w) => widget; }(web);
+portUI(k, j) = webOr(ba.take(j + 1, (
+  nentry("h:Cremona/v:[9]Port/ev%k n", 0, 0, 1e9, 1),
+  nentry("h:Cremona/v:[9]Port/ev%k type", 4, 0, 9, 1),
+  nentry("h:Cremona/v:[9]Port/ev%k a", 0, -1000, 1000, 0.0001),
+  nentry("h:Cremona/v:[9]Port/ev%k b", 0, -1000, 1000, 0.0001),
+  nentry("h:Cremona/v:[9]Port/ev%k c", 0, -1000, 1000, 0.0001),
+  nentry("h:Cremona/v:[9]Port/ev%k d", -1, -1, 3, 1),
+  nentry("h:Cremona/v:[9]Port/ev%k e", 0, 0, 127, 0.0001),
+  nentry("h:Cremona/v:[9]Port/ev%k neg", 1, 0, 1, 1))), ba.take(j + 1, (0, 4, 0, 0, 0, -1, 0, 1)));
+ringUI(j, c) = webOr(nentry("h:Cremona/v:[9]Port/tr%j %c", 0, -1000, 1000, 0.0001), 0);
+playingUI = webOr(nentry("h:Cremona/v:[9]Port/playing", 0, 0, 1, 1), 0);
+telUI = webOr(nentry("h:Cremona/v:[9]Port/tel", 0, 0, 1e9, 1), 0);
+humanUI = webOr(hslider("h:Cremona/v:[9]Port/human", 100, 0, 100, 0.1), 100);
+HIST = 8;  // string steps per sample the display can follow: os <= 8, rates from 22.05 kHz
+
+//============================ Violin.fire ====================================
+// One event on the part of the state that fire() changes. F: the event is
+// fired; T, A..E: type and arguments; NEG: time < 0. Then, read only: the bow
+// position, the sample count, and for each string energy, wt and pitch. Then
+// the state (CHAIN values, the same in and out): the violin's, then for each
+// string from to gl gi held want acc cat age pluck, and plk, iext: a pluck
+// fired in this sample and its strength (fire(PLUCK): s.iext).
+NCHAIN = 26 + 4 * 12;
+fire(F, T, A, B, C, D, E, NEG,
+     bowPos, clk, en0, en1, en2, en3, wt0, wt1, wt2, wt3, pi0, pi1, pi2, pi3,
+     gate, lead, dir, strokes, soft, atk, rel, dyn, dynT, dynI, vs, vr, trem,
+     hand, hv, hb, hp, idleHand, fe, ve, age, knock, slide, start, even0, nfr,
+     from0, to0, gl0, gi0, held0, want0, acc0, cat0, sage0, pluck0, plk0, iext0,
+     from1, to1, gl1, gi1, held1, want1, acc1, cat1, sage1, pluck1, plk1, iext1,
+     from2, to2, gl2, gi2, held2, want2, acc2, cat2, sage2, pluck2, plk2, iext2,
+     from3, to3, gl3, gi3, held3, want3, acc3, cat3, sage3, pluck3, plk3, iext3)
+  = gateN, leadN, dirN, strokesN, softN, atkN, relN, dynN, dynTN, dynIN, vsN, vrN, tremN,
+    handN, hvN, hbN, hpN, idleHandN, feN, veN, ageN, knockN, slideN, startN, even0N, nfrN,
+    par(i, 4, strN(i))
+with {
+  pick(i, a, b, c, d) = ba.take(i + 1, (a, b, c, d));
+  en(i) = pick(i, en0, en1, en2, en3);  wt(i) = pick(i, wt0, wt1, wt2, wt3);  pit(i) = pick(i, pi0, pi1, pi2, pi3);
+  from(i) = pick(i, from0, from1, from2, from3);  to(i) = pick(i, to0, to1, to2, to3);
+  gl(i) = pick(i, gl0, gl1, gl2, gl3);  gi(i) = pick(i, gi0, gi1, gi2, gi3);
+  held(i) = pick(i, held0, held1, held2, held3);  want(i) = pick(i, want0, want1, want2, want3);
+  acc(i) = pick(i, acc0, acc1, acc2, acc3);  cat(i) = pick(i, cat0, cat1, cat2, cat3);
+  sage(i) = pick(i, sage0, sage1, sage2, sage3);  pluck(i) = pick(i, pluck0, pluck1, pluck2, pluck3);
+  plk(i) = pick(i, plk0, plk1, plk2, plk3);  iext(i) = pick(i, iext0, iext1, iext2, iext3);
+
+  on(t) = (F > 0) & (T == t);
+  isNote = on(0); isLift = on(1); isDyn = on(2); isVib = on(3); isPluck = on(5);
+  isTrem = on(6); isHand = on(7); isFinger = on(8); isLoad = on(9);
+  // the last branch of fire(): END and any other type
+  isEnd = (F > 0) & not((T == 0) | (T == 1) | (T == 2) | (T == 3) | (T == 5) | (T == 6) | (T == 7) | (T == 8) | (T == 9));
+  endLike = isEnd | isLoad;           // load() fires END first
+
+  // chooseString: keep a slurred melody on one string when the hand can reach it
+  autoString(n) = (n >= 62) + (n >= 69) + (n >= 76);
+  choose(m, sl) = ite(keep, lead, autoString(m))
+  with {
+    up = m - openAt(lead);
+    keep = (sl > 0) & (up >= 0) & (up < 13) & (abs(m - ba.selectn(4, lead, to0, to1, to2, to3)) < 6) & not((up > 6) & (lead < 3));
+  };
+  // NOTE: a midi (55..100), b mode (0 new bow, 1 slur, 2 chord roll), c time, d string, e second note on d + 1
+  am = clamp(55, 100, A);
+  slurN = (B > 0) & (gate > 0);
+  siN = ite(D >= 0, int(D), choose(am, slurN));
+  onN(i) = (i == siN) | ((E > 0) & (i == siN + 1));
+  // PLUCK: a midi, b strength, d string
+  siP = ite(D >= 0, int(D), autoString(A));
+  // FINGER: a midi (0: open string), c glide time
+  aF = clamp(55, 100, A);
+  siF = ite(A != 0, choose(aF, 1), lead);
+  moveF = siF != lead;
+
+  // finger(s, m, glide) on the strings that the event fingers
+  fing(i) = (isNote & onN(i)) | (isPluck & (siP == i)) | (isFinger & (siF == i));
+  mF(i) = ite(isNote, ite(i == siN, am, E), ite(isPluck, A, ite(A != 0, aF, OPEN(i))));
+  glideF(i) = ite(isNote, ite(slurN & (want(i) > 0), C, 0.012), ite(isPluck, 0.008, C));
+  quiet(i) = (en(i) < 1e-5) & (wt(i) < 0.01);
+  knockOn = (fing(0) & (mF(0) != OPEN(0))) | (fing(1) & (mF(1) != OPEN(1)))
+          | (fing(2) & (mF(2) != OPEN(2))) | (fing(3) & (mF(3) != OPEN(3)));
+  knockN = ite(knockOn, max(knock, 0.012), knock);
+  slideOn(i) = fing(i) & not(quiet(i)) & (glideF(i) > 0.02);
+  slideV(i) = min(0.004, 0.0011 * abs(mF(i) - pit(i)) * (4 - i) / 4 / max(0.03, glideF(i)) * 0.1);
+  // the strings are fingered in their order: the last one sets the slide
+  slideN = ite(slideOn(3), slideV(3), ite(slideOn(2), slideV(2), ite(slideOn(1), slideV(1), ite(slideOn(0), slideV(0), slide))));
+
+  // flip(attack), after a NOTE that is not slurred
+  flipN = isNote & not(slurN);
+  attackN = max(0.004, ite(gate > 0, C * 0.5, C));
+  dirN = ite(flipN, ite((NEG > 0) & (bowPos > 0.85), -1, ite((NEG > 0) & (bowPos < 0.15), 1, 0 - dir)), dir);
+  strokesN = strokes + flipN;
+  softN = ite(flipN, clamp(0, 1, (attackN - 0.05) / 0.05), soft);
+  atkN = ite(flipN, attackN, atk);
+
+  handStart = isHand & (D != 0) & (hand == 0);
+  gateN = ite(isNote, 1, ite(isLift | isPluck | endLike | (isHand & (D == 0)), 0, gate));
+  leadN = ite(isNote, ite((E > 0) & (B != 0), min(3, siN + 1), siN), ite(isPluck, siP, ite(isFinger, siF, lead)));
+  relN = ite(isLift, max(0.01, A), ite(isPluck, 0.02, ite(isHand & (D == 0), 0.07, ite(endLike, 0.09, rel))));
+  dynN = ite(isLoad, 1, dyn);
+  dynTN = ite(isDyn, A, ite(endLike, 1, dynT));
+  dynIN = ite(isDyn, (A - dyn) * CTL / FS / max(0.004, B), ite(endLike, (1 - dyn) * 0.002, dynI));
+  vsN = ite(isVib, A, ite(endLike, 1, vs));
+  vrN = ite(isVib, ite(B != 0, B, 1), ite(endLike, 1, vr));
+  tremN = ite(isTrem, A, ite(endLike, 0, trem));
+  handN = ite(isHand, D, hand); hvN = ite(isHand, A, hv); hbN = ite(isHand, B, hb); hpN = ite(isHand, C, hp);
+  idleHandN = ite(isHand, 0, idleHand);
+  feN = ite(handStart, 0, fe);
+  veN = ite(isNote, ve * ite(slurN, 0.7, 0.3), ite(isPluck, ve * 0.3, ve));
+  ageN = ite(isNote, ite(slurN, 0.08, 0), ite(isPluck, 0, ite(isFinger, 0.05, age)));
+  startN = ite(isLoad, clk + A * FS, start);
+  even0N = ite(isLoad, B, even0);
+  nfrN = ite(isLoad, C, nfr);
+
+  strN(i) = fromN, toN, glN, giN, heldN, wantN, accN, catN, sageN, pluckN, plkN, iextN
+  with {
+    f = fing(i);
+    fromN = ite(f, ite(quiet(i), mF(i), pit(i)), from(i));
+    toN = ite(f, mF(i), to(i));
+    glN = ite(f, ite(quiet(i), 1, 0), gl(i));
+    giN = ite(f, CTL / FS / max(0.008, glideF(i)), gi(i));
+    heldN = ite(f, 1, ite((isNote & (B != 2)) | (isFinger & moveF), 0, held(i)));
+    wantN = ite(isNote, onN(i), ite(isPluck, 0,
+            ite(isFinger, ite((hand != 0) & (i == siF), 1, ite(moveF, 0, want(i))),
+            ite(handStart & (i == lead), 1, want(i)))));
+    newS = isNote & onN(i) & (want(i) == 0);       // if (!was) { s.acc = s.cat = 1; s.age = 0; s.pluck = 0; }
+    bowS = newS | (flipN & (wantN > 0));          // and flip(): if (s.want) { s.acc = s.cat = 1; s.age = 0; }
+    hs = handStart & (i == lead);                  // fire(HAND): s.acc = 0; s.cat = 0
+    accN = ite(bowS, 1, ite(hs, 0, acc(i)));
+    catN = ite(bowS, 1, ite(hs, 0, cat(i)));
+    sageN = ite(bowS, 0, sage(i));
+    pl = isPluck & (siP == i);
+    pluckN = ite(newS, 0, ite(pl, 1, pluck(i)));
+    plkN = ite(pl, 1, plk(i));
+    iextN = ite(pl, 1.25 * B / int(0.007 * FSI), iext(i));
+  };
+};
+
+// The events of a sample, in order: each stage takes the K slots (8 values
+// each), the read-only values and the state, and applies its slot's event.
+NSLOT = 8 * K; NRO = 14;
+fireAll = seq(k, K, stage(k)) : (si.block(NSLOT + NRO), si.bus(NCHAIN))
+with {
+  stage(k) = si.bus(NSLOT + NRO + NCHAIN)
+    <: (si.bus(NSLOT + NRO), si.block(NCHAIN)),
+       ((si.bus(NSLOT) <: par(m, 8, ba.selector(8 * k + m, NSLOT))), si.bus(NRO + NCHAIN) : fire);
+};
+
 //============================ Violin ========================================
 // The state of the Violin object and of the control part of its strings,
 // updated once per sample: the events of the sample (fire), then control()
 // every CTL samples, then the strings, the body and the hall (render).
-// Hand bowing (EV.HAND, EV.FINGER), the scores and the recorded gestures of
-// the human player (load, track) are not ported: see the README.
-NG = 47;   // violin state
-NSV = 16;  // per string
+NG = 72;   // violin state
+NSV = 17;  // per string
 NS = NG + 4 * NSV;
 
 INIT = (knob(0), knob(1), knob(2), knob(3), knob(4), knob(5), knob(6), knob(7), knob(8), knob(9),
-        0, 2, -1, 0, 0.04, 0.08,          // gate lead dir soft atk rel
+        0, 2, -1, 0, 0, 0.04, 0.08,       // gate lead dir strokes soft atk rel
         0, 0, 0, 0, 1, 1, 0,              // v1 v2 fe amp dyn dynT dynI
+        1, 1, 0, 0,                       // vs vr trem tremT
+        0, 0, 0.11, 0.5, 0,               // hand hv hb hp idleHand
         0, 0, 1, 0,                       // sway swayS swc sws
         0, 0, 0,                          // ve vp age
         0, 0, 0, 0, 0,                    // d1..d5
-        0, 0, 0.3,                        // trem tremT bowPos
-        0, 0, 0, 0, 1,                    // knock slide thud cr crG
+        0.3, 0, 0, 0, 0, 1,               // bowPos knock slide thud cr crG
         0, 1, 48271, 0,                   // level idle seed bodyV
-        par(i, 4, (OPEN(i), OPEN(i), 1, 1, 0, OPEN(i), 0, 0, 0, 0, 0, 0.11, 0, 0, 0, 0)));
+        0, 1, 0, 0, 0,                    // start even0 nfr lastN lastBeta
+        par(k, 12, 0),                    // the mode bands of the display (t[22 + k])
+        par(i, 4, (OPEN(i), OPEN(i), 1, 1, 0, OPEN(i), 0, 0, 0, 0, 0, 0.11, 0, 0, 0, 0, hz(OPEN(i)))));
 
-violin = (initState : step) ~ si.bus(NS) : (si.block(NS), _, _)
+// web = 0: the two outputs. web = 1: then the display values (the end of a
+// block gives the state that Violin.telemetry reads) and, for each sample, the
+// strings for the stroboscope (dsp/cremona_web.dsp lists them).
+NWEB = 35 + 1 + 4 * 4 + 2 * 4 * HIST;
+violinAll = (initState : step) ~ si.bus(NS) : (si.block(NS), si.bus(2 + NWEB))
 with {
   initState = (si.bus(NS), INIT) : ro.interleave(NS, 2) : par(i, NS, select2(first));
 };
+violin = violinAll : (_, _, si.block(NWEB));
 
 step(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9,
-     gate, lead, dir, soft, atk, rel,
+     gate, lead, dir, strokes, soft, atk, rel,
      v1, v2, fe, amp, dyn, dynT, dynI,
+     vs, vr, trem, tremT,
+     hand, hv, hb, hp, idleHand,
      sway, swayS, swc, sws,
      ve, vp, age,
      d1, d2, d3, d4, d5,
-     trem, tremT, bowPos,
-     knock, slide, thud, cr, crG,
+     bowPos, knock, slide, thud, cr, crG,
      level, idle, seed, bodyV,
-     from0, to0, gl0, gi0, held0, pitch0, want0, wt0, cat0, acc0, sage0, beta0, pluck0, energy0, f0, extN0,
-     from1, to1, gl1, gi1, held1, pitch1, want1, wt1, cat1, acc1, sage1, beta1, pluck1, energy1, f1, extN1,
-     from2, to2, gl2, gi2, held2, pitch2, want2, wt2, cat2, acc2, sage2, beta2, pluck2, energy2, f2, extN2,
-     from3, to3, gl3, gi3, held3, pitch3, want3, wt3, cat3, acc3, sage3, beta3, pluck3, energy3, f3, extN3)
-  = // next state (same order as the arguments), then the two outputs
+     start, even0, nfr, lastN, lastBeta,
+     bd0, bd1, bd2, bd3, bd4, bd5, bd6, bd7, bd8, bd9, bd10, bd11,
+     from0, to0, gl0, gi0, held0, pitch0, want0, wt0, cat0, acc0, sage0, beta0, pluck0, energy0, f0, extN0, hz0,
+     from1, to1, gl1, gi1, held1, pitch1, want1, wt1, cat1, acc1, sage1, beta1, pluck1, energy1, f1, extN1, hz1,
+     from2, to2, gl2, gi2, held2, pitch2, want2, wt2, cat2, acc2, sage2, beta2, pluck2, energy2, f2, extN2, hz2,
+     from3, to3, gl3, gi3, held3, pitch3, want3, wt3, cat3, acc3, sage3, beta3, pluck3, energy3, f3, extN3, hz3)
+  = // next state (same order as the arguments), then the outputs
     par(i, 10, ite(tick, pC(i), p(i))),
-    gateE, leadE, ite(tick, dirC, dirE), ite(tick, softC, softE), ite(tick, atkC, atkE), relE,
-    ite(tick, v1C, v1), ite(tick, v2C, v2), ite(tick, feC, fe), ite(tick, ampC, amp), ite(tick, dynC, dyn), dynTE, dynIE,
+    gateE, leadE, ite(tick, dirC, dirE), ite(tick, strokesC, strokesE), ite(tick, softC, softE), ite(tick, atkC, atkE), relE,
+    ite(tick, v1C, v1), ite(tick, v2C, v2), ite(tick, feC, feE), ite(tick, ampC, amp), ite(tick, dynC, dynE), dynTE, dynIE,
+    vsE, vrE, tremE, ite(tick, tremTC, tremT),
+    handE, hvE, hbE, hpE, ite(tick, idleHandC, idleHandE),
     ite(tick, swayC, sway), ite(tick, swaySC, swayS), ite(tick, swcC, swc), ite(tick, swsC, sws),
     ite(tick, veC, veE), ite(tick, vpC, vp), ite(tick, ageC, ageE),
     ite(tick, d1C, d1), ite(tick, d2C, d2), ite(tick, d3C, d3), ite(tick, d4C, d4), ite(tick, d5C, d5),
-    tremE, ite(tick, tremTC, tremT), ite(tick, bowPosC, bowPos),
-    knockO, slideO, thudO, crO, crGN,
+    ite(tick, bowPosC, bowPos), knockO, slideO, thudO, crO, crGN,
     levelO, idleN, seedO, bodyVO,
+    startE, even0E, nfrE, ite(tick, lastNC, lastN), ite(tick, lastBetaC, lastBeta),
+    par(kb, 12, bandN(kb)),
     par(i, 4, stringNext(i)),
-    outL, outR
+    outL, outR,
+    // display: the state that Violin.telemetry reads, at the end of a block
+    leadE, ite(tick, v2C, v2), ite(tick, lastNC, lastN), ite(tick, lastBetaC, lastBeta), ite(tick, bowPosC, bowPos),
+    gateE, handE, levelO, ite(tick, strokesC, strokesE), ite(tick, feC, feE),
+    par(i, 4, ite(tick, wtC(i), wt(i))), par(i, 4, ite(tick, pitchN(i), pitch(i))), par(i, 4, ite(tick, energyC(i), energy(i))),
+    idleN, par(kb, 12, bandN(kb)),
+    // and for each sample: did the strings run, f0, db, dn, slipped, the lines
+    run, par(i, 4, hzN(i)), (strOut : (si.block(10), si.bus(12 + 2 * 4 * HIST)))
 with {
   pick(i, a, b, c, d) = ba.take(i + 1, (a, b, c, d));
   sel(i, a, b, c, d) = ba.selectn(4, i, a, b, c, d);   // a run-time index
   p(i) = ba.take(i + 1, (p0, p1, p2, p3, p4, p5, p6, p7, p8, p9));
+  bd(kb) = ba.take(kb + 1, (bd0, bd1, bd2, bd3, bd4, bd5, bd6, bd7, bd8, bd9, bd10, bd11));
   from(i) = pick(i, from0, from1, from2, from3);   to(i) = pick(i, to0, to1, to2, to3);
   gl(i) = pick(i, gl0, gl1, gl2, gl3);             gi(i) = pick(i, gi0, gi1, gi2, gi3);
   held(i) = pick(i, held0, held1, held2, held3);   pitch(i) = pick(i, pitch0, pitch1, pitch2, pitch3);
@@ -387,8 +599,9 @@ with {
   pluck(i) = pick(i, pluck0, pluck1, pluck2, pluck3);
   energy(i) = pick(i, energy0, energy1, energy2, energy3);
   sf(i) = pick(i, f0, f1, f2, f3);                 sext(i) = pick(i, extN0, extN1, extN2, extN3);
+  shz(i) = pick(i, hz0, hz1, hz2, hz3);
 
-  //---------------- Events: the page's keyboard handlers, then Violin.fire ----------------
+  //---------------- Events: the note controls (the page's keyboard handlers) ----------------
   m = keyUI;
   pizz = articUI == 2;
   onE = (gateUI > 0) & (gateUI' == 0);
@@ -402,64 +615,48 @@ with {
   noteC = ite(kchg & not(rebow), 0.025 + 0.004 * abs(keyUI - keyUI'), 0.04);
   pluckEv = play & pizz;
   dynEv = (play & not(pizz)) | ((gateUI > 0) & (gateUI' > 0) & (velUI != velUI') & not(play));
-  dynRamp = ite(play, 0.02, 0.03);
   tremEv = (play & not(pizz)) | (articUI != articUI');
   liftEv = offE & not(pizz);                           // noteOff: fire LIFT(.07)
-
-  // fire(DYN), fire(TREM)
-  dynTE = ite(dynEv, velUI, dynT);
-  dynIE = ite(dynEv, (velUI - dyn) * CTL / FS / max(0.004, dynRamp), dynI);
-  tremE = ite(tremEv, (articUI == 1) * 11, trem);
-
-  // chooseString: keep a slurred melody on one string when the hand can reach it
-  autoString(n) = (n >= 62) + (n >= 69) + (n >= 76);
-  slur = noteB & (gate > 0);
-  siN = ite(keep, lead, autoString(m))
+  playing = playingUI > 0;
+  neg = not(playing);
+  // the three events of a key, in the first three slots
+  kbd(0) = dynEv, 2, velUI, ite(play, 0.02, 0.03), 0, -1, 0, neg;
+  kbd(1) = tremEv, 6, (articUI == 1) * 11, 0, 0, -1, 0, neg;
+  kbd(2) = noteEv | pluckEv | liftEv, ite(noteEv, 0, ite(pluckEv, 5, 1)), ite(liftEv, 0.07, m),
+           ite(noteEv, noteB, velUI), noteC, -1, 0, neg;
+  // then the K slots of the host port; a key takes the first three
+  slotV(k, j) = ite((k < 3) & kfire, ba.take(j + 1, kbd(min(k, 2))), portV)
   with {
-    up = m - openAt(lead);
-    keep = slur & (up >= 0) & (up < 13) & (abs(m - sel(lead, to0, to1, to2, to3)) < 6) & not((up > 6) & (lead < 3));
+    kfire = ba.take(1, kbd(min(k, 2))) > 0;
+    n = portUI(k, 0);
+    portV = ite(j == 0, n != n', portUI(k, max(1, j)));
   };
-  siP = autoString(m);
-  si = ite(noteEv, siN, siP);
-  fingered(i) = (noteEv & (siN == i)) | (pluckEv & (siP == i));
-  // finger(s, m, glide)
-  glideN(i) = ite(slur & (want(i) > 0), noteC, 0.012);
-  glide(i) = ite(noteEv, glideN(i), 0.008);
-  quiet(i) = (energy(i) < 1e-5) & (wt(i) < 0.01);
-  slideCand(i) = ite(not(quiet(i)) & (glide(i) > 0.02),
-                     min(0.004, 0.0011 * abs(m - pitch(i)) * (4 - i) / 4 / max(0.03, glide(i)) * 0.1), slide);
-  knockE = ite(noteEv | pluckEv, ite(m != openAt(si), max(knock, 0.012), knock), knock);
-  slideE = ite(noteEv, sel(siN, slideCand(0), slideCand(1), slideCand(2), slideCand(3)), slide);
-  // flip(attack): the bow changes direction (time < 0: no score is playing)
+  fired(k) = ((k < 3) & (ba.take(1, kbd(min(k, 2))) > 0)) | (portUI(k, 0) != portUI(k, 0)');
+  slot(k) = fired(k), par(j, 7, slotV(k, j + 1));
+  anyFire = sum(k, K, fired(k)) > 0;
+
+  //---------------- Violin.fire on the events of the sample ----------------
+  chainState = gate, lead, dir, strokes, soft, atk, rel, dyn, dynT, dynI, vs, vr, trem,
+               hand, hv, hb, hp, idleHand, fe, ve, age, knock, slide, start, even0, nfr,
+               par(i, 4, (from(i), to(i), gl(i), gi(i), held(i), want(i), acc(i), cat(i), sage(i), pluck(i), 0, 0));
+  chainOut = (anyFire, par(k, K, slot(k)), bowPos, ba.time, par(i, 4, energy(i)), par(i, 4, wt(i)), par(i, 4, pitch(i)), chainState)
+          : ondemand(fireAll);
+  cv(j) = ite(anyFire, chainOut : ba.selector(j, NCHAIN), chainState : ba.selector(j, NCHAIN));
+  gateE = cv(0); leadE = cv(1); dirE = cv(2); strokesE = cv(3); softE = cv(4); atkE = cv(5); relE = cv(6);
+  dynE = cv(7); dynTE = cv(8); dynIE = cv(9); vsE = cv(10); vrE = cv(11); tremE = cv(12);
+  handE = cv(13); hvE = cv(14); hbE = cv(15); hpE = cv(16); idleHandE = cv(17); feE = cv(18);
+  veE = cv(19); ageE = cv(20); knockE = cv(21); slideE = cv(22); startE = cv(23); even0E = cv(24); nfrE = cv(25);
+  sv(i, k) = cv(26 + 12 * i + k);
+  fromE(i) = sv(i, 0); toE(i) = sv(i, 1); glE(i) = sv(i, 2); giE(i) = sv(i, 3); heldE(i) = sv(i, 4);
+  wantE(i) = sv(i, 5); accE(i) = sv(i, 6); catE(i) = sv(i, 7); sageE(i) = sv(i, 8); pluckE(i) = sv(i, 9);
+  plkEv(i) = sv(i, 10); iextE(i) = sv(i, 11);
+
+  // flip(attack) in control(): the bow changes direction
   flip(d, attack) = dF, clamp(0, 1, (attack - 0.05) / 0.05), attack
-  with { dF = ite(bowPos > 0.85, -1, ite(bowPos < 0.15, 1, -d)); };
-  noteFlip = noteEv & not(slur);
-  noteAttack = max(0.004, ite(gate > 0, noteC * 0.5, noteC));
-  dirE = ite(noteFlip, flip(dir, noteAttack) : (_, !, !), dir);
-  softE = ite(noteFlip, flip(dir, noteAttack) : (!, _, !), soft);
-  atkE = ite(noteFlip, flip(dir, noteAttack) : (!, !, _), atk);
-  gateE = ite(noteEv, 1, ite(pluckEv | liftEv, 0, gate));
-  leadE = ite(noteEv | pluckEv, si, lead);
-  relE = ite(pluckEv, 0.02, ite(liftEv, 0.07, rel));
-  veE = ite(noteEv, ve * ite(slur, 0.7, 0.3), ite(pluckEv, ve * 0.3, ve));
-  ageE = ite(noteEv, ite(slur, 0.08, 0), ite(pluckEv, 0, age));
-  // the strings after the events
-  wantE(i) = ite(noteEv, siN == i, ite(pluckEv, 0, want(i)));
-  fromE(i) = ite(fingered(i), ite(quiet(i), m, pitch(i)), from(i));
-  glE(i) = ite(fingered(i), ite(quiet(i), 1, 0), gl(i));
-  giE(i) = ite(fingered(i), CTL / FS / max(0.008, glide(i)), gi(i));
-  toE(i) = ite(fingered(i), m, to(i));
-  heldE(i) = ite(fingered(i), 1, ite(noteEv, 0, held(i)));
-  newString(i) = noteEv & (siN == i) & (want(i) == 0);           // if (!was) { s.acc = s.cat = 1; s.age = 0; s.pluck = 0; }
-  bowStart(i) = newString(i) | (noteFlip & (wantE(i) > 0));      // and flip(): if (s.want) ...
-  accE(i) = ite(bowStart(i), 1, acc(i));
-  catE(i) = ite(bowStart(i), 1, cat(i));
-  sageE(i) = ite(bowStart(i), 0, sage(i));
-  pluckE(i) = ite(newString(i), 0, ite(pluckEv & (siP == i), 1, pluck(i)));
-  plkEv(i) = pluckEv & (siP == i);
-  iext = 1.25 * velUI / int(0.007 * FSI);
+  with { dF = ite(neg & (bowPos > 0.85), -1, ite(neg & (bowPos < 0.15), 1, 0 - d)); };
 
   //---------------- Violin.control ----------------
+  hum = ba.sAndH(first, humanUI) * 0.01;   // p[10]: setParams(p, true) only
   pC(i) = p(i) + (knob(i) - p(i)) * min(1, H / 0.02);
   // Human variation: slow random walks d1..d4, the sway of the violin, a faster one d5
   kw = H * 9; A = sqrt(6 / kw); k5 = H * 60;
@@ -473,41 +670,72 @@ with {
   swcC = cos(0.24 * swaySC); swsC = sin(0.24 * swaySC);
   d5C = d5 + k5 * (rnd(s6) * sqrt(6 / k5) - d5);
   seedC = ite(tick, s6, seed);
-  dynC = ite(abs(dynTE - dyn) <= abs(dynIE), dynTE, dyn + dynIE);
-  // tremolo strokes, and a bow change at either end of the bow
+  dynC = ite(abs(dynTE - dynE) <= abs(dynIE), dynTE, dynE + dynIE);
+  // tremolo strokes, and a bow change at either end of the bow when no score plays
   tremOn = (gateE > 0) & (tremE > 0);
   tremFire = tremOn & (tremT - H <= 0);
   tremTC = ite(tremOn, ite(tremFire, (1 + 0.09 * d1C) / tremE, tremT - H), tremT);
-  autoFire = (gateE > 0) & (tremE == 0) & (((bowPos > 0.97) & (dirE > 0)) | ((bowPos < 0.03) & (dirE < 0)));
+  autoFire = (gateE > 0) & neg & (tremE == 0) & (((bowPos > 0.97) & (dirE > 0)) | ((bowPos < 0.03) & (dirE < 0)));
   ctlFlip = tremFire | autoFire;
   ctlAttack = ite(tremFire, 0.012, 0.03);
   dirC = ite(ctlFlip, flip(dirE, ctlAttack) : (_, !, !), dirE);
   softC = ite(ctlFlip, flip(dirE, ctlAttack) : (!, _, !), softE);
   atkC = ite(ctlFlip, flip(dirE, ctlAttack) : (!, !, _), atkE);
+  strokesC = strokesE + ctlFlip;
   flipped(i) = ctlFlip & (wantE(i) > 0);
   accF(i) = ite(flipped(i), 1, accE(i));
   catF(i) = ite(flipped(i), 1, catE(i));
   sageF(i) = ite(flipped(i), 0, sageE(i));
   // Vibrato: late onset, uneven rate and depth, centre slightly below the note
+  handOn = handE != 0;
   ageC = ageE + H;
-  veC = veE + H / 0.34 * (ite((gateE > 0) & (ageC > 0.1), 1, 0) - veE);
-  vpC = ite(vp1 > TAU, vp1 - TAU, vp1) with { vp1 = vp + TAU * pC(3) * (1 + 0.035 * d3C) * H; };
-  wave = (sin(vpC) - 0.2 + 0.08 * sin(2 * vpC)) * veC * (1 + 0.1 * d4C);
+  veC = veE + H / 0.34 * (ite(((gateE > 0) | handOn) & (ageC > 0.1), 1, 0) - veE);
+  vpC = ite(vp1 > TAU, vp1 - TAU, vp1) with { vp1 = vp + TAU * pC(3) * vrE * (1 + 0.035 * d3C) * H; };
+  wave = (sin(vpC) - 0.2 + 0.08 * sin(2 * vpC)) * veC * vsE * (1 + 0.1 * d4C);
   cents = wave * pC(4) + 1.6 * d3C;
+  // Gestures of a human player: they replace the synthetic vibrato and shape the bow
+  // Violin.time while a score plays; the exact quotient: q = 120.5 must not read as 120.49999
+  now = max(0, (ba.time - startE) / opaque(FS));
+  tr = playing & (nfrE > 0);
+  human = ite(tr, hum, 0);
+  q = clamp(1, nfrE - 4, now * 100);
+  fi = int(q); ff = q - fi;
+  T(fr, c) = ba.selectn(8, fr % 8, par(j, 8, ringUI(j, c)));   // tr[fr * TRACK + c]
+  mix(o) = T(fi, o) + (T(fi + 1, o) - T(fi, o)) * ff;
+  ta = T(fi - 1, 1); tb_ = T(fi, 1); tc = T(fi + 1, 1); td = T(fi + 2, 1);
+  own = min(1, abs(pC(3) - 5.6));   // another vibrato rate keeps the measured extent
+  tp = ite(abs(T(fi + 1, 0) - T(fi, 0)) > 0.8, ite(ff < 0.5, T(fi, 0), T(fi + 1, 0)), mix(0));  // a finger change stays a step
+  tv = tb_ + 0.5 * ff * (tc - ta + ff * (2 * ta - 5 * tb_ + 4 * tc - td + ff * (3 * (tb_ - tc) + td - ta)));
+  swayL = ite(tr, cents + human * ((tv + own * (mix(2) * min(1, pC(3)) * sin(vpC) - tv)) * pC(4) / 20 - cents), cents);
+  flow = ite(tr, dynC * (even0E + human * (mix(3) - even0E)), dynC);
+  contact = ite(tr, 1 + human * (mix(4) - 1), 1);
+  force = ite(tr, human * mix(5), 0);
   // Bow arm. The speed passes through zero at each bow change while the hair keeps contact.
-  on = gateE > 0;
-  vmax = 0.85 * pow(max(0, pC(1)), 1.4) * dynC * (1 + 0.09 * d1C + 0.04 * d5C);
-  press = pC(0) + 0.16 * (dynC - 1);
-  place = pC(2);
-  kv = min(1, H / (ite(on, atkC, relE) * 0.5));
-  v1C = v1 + kv * (ite(on, dirC * vmax, 0) - v1);
-  v2C = v2 + kv * (v1C - v2);
-  feC = fe + min(1, H / ite(on, atkC * 0.3, relE)) * (on - fe);
-  ampC = amp + min(1, H / 0.02) * (vmax - amp);
+  vmaxB = 0.85 * pow(max(0, pC(1)), 1.4) * flow * (1 + 0.09 * d1C + 0.04 * d5C);
+  // by hand (fire(HAND)): the bow follows the mouse
+  idleHandC = ite(handOn, idleHandE + H, idleHandE);
+  vh = ite(idleHandC > 0.06, 0, clamp(-1.6, 1.6, hvE));
+  kh = min(1, H / 0.009);
+  v1H = v1 + kh * (vh - v1); v2H = v2 + kh * (v1H - v2);
+  vmaxH = max(0.03, abs(v2H));
+  ampH = amp + min(1, H / ite(vmaxH > amp, 0.008, 0.09)) * (vmaxH - amp);
+  feH = feE + min(1, H / 0.012) * (1 - feE);
+  // or as the player of the scores and of the keys
+  onB = gateE > 0;
+  kv = min(1, H / (ite(onB, atkC, relE) * 0.5));
+  v1B = v1 + kv * (ite(onB, dirC * vmaxB, 0) - v1);
+  v2B = v2 + kv * (v1B - v2);
+  feB = feE + min(1, H / ite(onB, atkC * 0.3, relE)) * (onB - feE);
+  ampB = amp + min(1, H / 0.02) * (vmaxB - amp);
+  on = handOn | onB;
+  v1C = ite(handOn, v1H, v1B); v2C = ite(handOn, v2H, v2B);
+  feC = ite(handOn, feH, feB); ampC = ite(handOn, ampH, ampB);
+  press = ite(handOn, hpE, pC(0) + 0.16 * (flow - 1) + force);
+  place = ite(handOn, hbE, pC(2) * contact);
   // Corner rounding (Cremer)
   crT = pow(10, clamp(-10, 8, 22 * (press - 0.5) - 7 * log(max(0.02, place) / 0.11)) / 20);
   crGC = crG + min(1, H / 0.015) * (crT - crG);
-  bowPosC = clamp(0.01, 0.99, bowPos + v2C * H / 1.7);
+  bowPosC = clamp(0.01, 0.99, bowPos + v2C * H / ite(handOn, 0.65, 1.7));
   dm = pC(7);
   pr = clamp(0, 1, press);
   // Violin.evened: the evenness table of the nearest rate
@@ -518,16 +746,24 @@ with {
 
   // The strings in control()
   glN(i) = min(1, glE(i) + giE(i));
-  pitchN(i) = fromE(i) + (toE(i) - fromE(i)) * glN(i) * glN(i) * (3 - 2 * glN(i));
+  pitchG(i) = fromE(i) + (toE(i) - fromE(i)) * glN(i) * glN(i) * (3 - 2 * glN(i));
+  // the recorded finger: the pitch centre of the track, or an offset when it is small
+  pitchN(i) = ite(tr & (heldE(i) > 0) & ((leadE == i) | (wantE(i) > 0)),
+                  ite(tp > 12, pitchG(i) + human * (clamp(pLo(i), pHi(i), tp) - pitchG(i)),
+                      ite(toE(i) != OPEN(i), pitchG(i) + human * tp, pitchG(i))),
+                  pitchG(i));
+  pLo(i) = ite(glN(i) < 1, min(fromE(i), toE(i)) - 0.6, toE(i) - 0.6);
+  pHi(i) = ite(glN(i) < 1, max(fromE(i), toE(i)) + 0.6, toE(i) + 0.6);
   isOpen(i) = toE(i) == OPEN(i);
-  vib(i) = ite(isOpen(i) & (pC(4) < 1), 0, ite(heldE(i) > 0, cents, 0));
-  sf0(i) = hz(pitchN(i) + (vib(i) + ite(heldE(i) > 0, 1.2 * d3C, 0) + 9 * accF(i)) / 100);
+  vib(i) = ite(isOpen(i) & ite(tr, tp <= 12, pC(4) * vsE < 1), 0, ite(heldE(i) > 0, swayL, 0));
+  sf0(i) = hz(pitchN(i) + (vib(i) + ite((heldE(i) > 0) & not(tr), 1.2 * d3C, 0) + 9 * accF(i)) / 100);
+  hzN(i) = ite(tick, sf0(i), shz(i));
   wtC(i) = wt(i) + min(1, H / 0.007) * (ite((wantE(i) > 0) & (on | (feC > 0.02)), 1, 0) - wt(i));
   sageC(i) = sageF(i) + H;
   accC(i) = accF(i) * (1 - min(1, H / 0.035));
   catC(i) = ite(sageC(i) > 0.06, catF(i) * (1 - H / 0.05), catF(i));
   calm(i) = 1 - 0.8 * accC(i);
-  betaT(i) = ite(pluckE(i) > 0, 0.23, ite(b0 > 0.07, b0 + (0.07 - b0) * catC(i), b0))
+  betaT(i) = ite(pluckE(i) > 0, 0.23, ite((b0 > 0.07) & not(handOn), b0 + (0.07 - b0) * catC(i), b0))
   with { b0 = clamp(0.02, 0.25, place * (1 + (0.09 * d4C + 0.02 * d5C) * calm(i))); };
   betaC(i) = beta(i) + min(1, H / 0.004) * (betaT(i) - beta(i));
   // Pressure selects a point between the Schelleng minimum and maximum bow force
@@ -539,6 +775,8 @@ with {
         / ((MU_S - MU_D) * betaC(i)) * feC
         * max(0.4, 1 + 0.8 * accC(i) + 0.13 * d2C * calm(i) + 0.07 * d5C * calm(i) + 0.08 * wave);
   };
+  lastNC = sel(leadE, NC(0), NC(1), NC(2), NC(3));
+  lastBetaC = sel(leadE, betaC(0), betaC(1), betaC(2), betaC(3));
   // Ringing time: open strings ring long, a held finger absorbs more, a finger that leaves absorbs most
   T60(i) = ite(isOpen(i), 1.9, ite(heldE(i) > 0, 0.8, 0.3)) * pow(2, 1.6 - 5 * dm) * pow(440 / sf0(i), 0.4);
   fc(i) = (6200 + 2300 * i) * pow(2, 0.6 - 2 * dm);
@@ -561,11 +799,12 @@ with {
   // a string that nobody plays goes back to its open pitch
   rest(i) = (wantE(i) == 0) & (heldE(i) == 0) & (energyC(i) < 2e-5) & not(isOpen(i));
   // a pluck fired in this sample counts at once (fire(PLUCK) sets s.extN before control())
-  plucking = (extN0 > 0) | (extN1 > 0) | (extN2 > 0) | (extN3 > 0) | pluckEv;
+  plucking = (extN0 > 0) | (extN1 > 0) | (extN2 > 0) | (extN3 > 0)
+           | (plkEv(0) > 0) | (plkEv(1) > 0) | (plkEv(2) > 0) | (plkEv(3) > 0);
   idleC = not(on) & (level < 2e-6) & not(plucking);
   idleN = ite(tick, idleC, idle);
 
-  // the next state of a string: from to gl gi held pitch want wt cat acc age beta pluck energy f extN
+  // the next state of a string: from to gl gi held pitch want wt cat acc age beta pluck energy f extN f0
   stringNext(i) =
     ite(tick, ite(rest(i), OPEN(i), fromE(i)), fromE(i)),
     ite(tick, ite(rest(i), OPEN(i), toE(i)), toE(i)),
@@ -580,19 +819,21 @@ with {
     ite(tick, betaC(i), beta(i)),
     ite(tick, ite(rest(i), 0, pluckE(i)), pluckE(i)),
     ite(tick, energyC(i), energy(i)),
-    ite(idleN, sf(i), strOut : ba.selector(2 + i, 10)),
-    ite(idleN, sext(i), strOut : ba.selector(6 + i, 10));
+    ite(idleN, sf(i), strOut : ba.selector(2 + i, NSTR)),
+    ite(idleN, sext(i), strOut : ba.selector(6 + i, NSTR)),
+    hzN(i);
 
   //---------------- Violin.render ----------------
   pN(i) = ite(tick, pC(i), p(i));
   dbFirst(i) = ba.sAndH(first, tune(i) : (_, !, !, !));
   dnFirst(i) = ba.sAndH(first, tune(i) : (!, _, !, !));
   clock = ite(idleN, 0, OS);
+  NSTR = 10 + 12 + 2 * 4 * HIST;
   strOut = (clock, tick, 0.0022 * bodyV, seedC, v2C, 0.5 * pC(6),
-            par(i, 4, (tune(i) : (_, _, !, !)), dbFirst(i), dnFirst(i), (tune(i) : (!, !, _, _)), NC(i), gainC(i), plkEv(i), iext))
+            par(i, 4, (tune(i) : (_, _, !, !)), dbFirst(i), dnFirst(i), (tune(i) : (!, !, _, _)), NC(i), gainC(i), plkEv(i), iextE(i)))
            : ondemand(strings);
-  xs0 = strOut : ba.selector(0, 10);
-  seedS = ite(idleN, seedC, strOut : ba.selector(1, 10));
+  xs0 = strOut : ba.selector(0, NSTR);
+  seedS = ite(idleN, seedC, strOut : ba.selector(1, NSTR));
   run = not(idleN);
   // corner rounding: this.cr += this.crK * (x - this.cr); x = this.cr + (x - this.cr) * this.crG
   crK = 1 - exp(-TAU * 2000 / FS);
@@ -602,20 +843,23 @@ with {
   // the knock of a finger on the fingerboard and the noise of a sliding finger
   knocking = run & (knockE + slideE > 1e-5);
   sK = xs(seedS);
-  q = rnd(sK);
-  thudN = thud + 0.12 * (q - thud);
+  qn = rnd(sK);
+  thudN = thud + 0.12 * (qn - thud);
   kd = exp(-1 / (0.0022 * FS)); sd = exp(-1 / (0.05 * FS));
-  xk = ite(knocking, xr + (thudN * 2.5 * knockE + (q - thudN) * slideE) * pN(6) * 4, xr);
+  xk = ite(knocking, xr + (thudN * 2.5 * knockE + (qn - thudN) * slideE) * pN(6) * 4, xr);
   seedO = ite(knocking, sK, seedS);
   thudO = ite(knocking, thudN, thud);
   knockO = ite(knocking, knockE * kd, knockE);
   slideO = ite(knocking, slideE * sd, slideE);
   crO = ite(run, crN, cr);
   // body, then the player turns the violin a little in front of the microphones
+  telReq = telUI != telUI';
   color = 1 + 0.35 * pN(5);
-  bodyOut = (run, xk * color, pN(5)) : ondemand(body);
-  bl = bodyOut : (_, !, !); br = bodyOut : (!, _, !);
-  bodyVO = bodyOut : (!, !, _);
+  bodyOut = (run, xk * color, pN(5), telReq) : ondemand(body);
+  bl = bodyOut : ba.selector(0, 15); br = bodyOut : ba.selector(1, 15);
+  bodyVO = bodyOut : ba.selector(2, 15);
+  // Violin.telemetry: t[22 + k] *= .55, then the energy of the modes unless idle
+  bandN(kb) = ite(telReq, bd(kb) * 0.55 + ite(run, bodyOut : ba.selector(3 + kb, 15), 0), bd(kb));
   swcN = ite(tick, swcC, swc); swsN = ite(tick, swsC, sws);
   l0 = bl * swcN - br * swsN;
   r0 = br * swcN + bl * swsN;
@@ -629,4 +873,4 @@ with {
   outR = ite(run, limit(r1 * vol), 0);
 };
 
-process = violin;
+process = case { (0) => violin; (w) => violinAll; }(web);

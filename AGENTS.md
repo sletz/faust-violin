@@ -1,7 +1,9 @@
 # Agent instructions for faust-violin
 
 This repository ports Cremona (georgi/violin), a physically modelled solo
-violin, to Faust: `dsp/cremona.dsp` is the product. `reference/` is the
+violin, to Faust: `dsp/cremona.dsp` is the product, and `web/` the original's
+page with the port in its AudioWorklet (`dsp/cremona_web.dsp`, the same
+program with `web = 1`, compiled to WebAssembly). `reference/` is the
 original repository as it was at the commit of `reference/UPSTREAM_COMMIT`;
 its model, the `<script type="text/plain" id="dsp">` element of
 `reference/index.html`, is the reference the port is checked against, sample
@@ -18,14 +20,18 @@ make parity       # dsp/ (faustprobe, double) vs the original model in Node, 62 
 make check-robust # faustcheck 0.4 or later (python3 -m pip install faustcheck): extremes, jumps, reinit, long, sr, precision
 make tables       # rewrite dsp/cremona_tables.lib from reference/index.html
 make presets      # rewrite presets/presets.json from reference/index.html
+make web          # web/dsp/cremona.wasm (dsp/cremona_web.dsp) and web/index.html (from reference/index.html)
+make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 30 cases
+make web-serve    # serve the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp          # generated/cremona.cpp with faust-rs
 make help         # every target and variable
 ```
 
 `faustcheck.json` lists the case of `make check-robust`. `test-results/` and
-`generated/` are outputs, never committed. `dsp/cremona_tables.lib` and
-`presets/presets.json` are generated from the reference and committed;
-`make check` says when they are out of date.
+`generated/` and `web/dsp/` are outputs, never committed.
+`dsp/cremona_tables.lib`, `presets/presets.json` and `web/index.html` are
+generated from the reference and committed; `make check` says when they are
+out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
 
 ## Rules for the DSP
 
@@ -41,13 +47,15 @@ make help         # every target and variable
    turns a division by a constant into a product by its inverse; where an
    exact quotient matters (a ratio truncated to an integer, as
    `fs / 48000` in the hall), divide by `opaque(constant)`.
-3. **A change of `dsp/` runs `make check`, `make parity` and
-   `make check-robust`** before it is committed; report the counts in the
+3. **A change of `dsp/` runs `make check`, `make parity`,
+   `make check-robust` and `make web-check`** before it is committed (a
+   change of `web/` runs `make web-check`); report the counts in the
    commit message and update the README when they move. A deliberate
    departure from the original goes into the README's *Known differences*
    table, with what the original does and what the port does.
 4. **Tolerances are not loosened to pass.** The −60 dB bound of
-   `make parity` is the test (the port is at −225 dB); a case that fails is a
+   `make parity` and `make web-check`, and the 1e-6 bound of the telemetry,
+   are the tests (the port is at −225 dB); a case that fails is a
    bug of the port, of the test or of a compiler, to be found, not hidden.
 5. **faustcheck baselines** (`tests/*-baseline.json`, none today) accept a
    deviation only with its reason, written by hand; never add or loosen an

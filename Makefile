@@ -4,14 +4,15 @@ FAUSTRS ?= faust-rs
 FAUSTPROBE ?= faustprobe
 PYTHON ?= python3
 NODE ?= node
+PORT ?= 8090
 
-.PHONY: help check parity tables presets cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
+.PHONY: help check parity tables presets web web-check web-serve cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
 	@printf '%s\n' \
 	  'Cremona — Faust port of georgi/violin, a physically modelled solo violin' \
 	  '' \
-	  '  make check        Compile dsp/ with faust-rs, compare the knobs with the page, tables and presets up to date' \
+	  '  make check        Compile dsp/ with faust-rs, compare the knobs with the page, tables, presets and web page up to date' \
 	  '  make parity       Faust (faustprobe, double) vs the original model run in Node, 62 cases within -60 dB' \
 	  '  make check-robust check-extremes, check-jumps, check-reinit, check-long, check-sr and check-precision (faustcheck, faustcheck.json)' \
 	  '  make check-extremes  controls at their bounds, all and one by one, 44.1 and 192 kHz' \
@@ -22,6 +23,9 @@ help:
 	  '  make check-precision -single against -double, 44.1 to 192 kHz: non-finite, level gap' \
 	  '  make tables       Rewrite dsp/cremona_tables.lib (body modes, evenness) from reference/index.html' \
 	  '  make presets      Rewrite presets/presets.json (the playing styles) from reference/index.html' \
+	  '  make web          Build the web page: web/dsp/cremona.wasm (dsp/cremona_web.dsp) and web/index.html' \
+	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 30 cases' \
+	  '  make web-serve    Serve the project on http://127.0.0.1:$(PORT)/web/ (AudioWorklet, Web MIDI)' \
 	  '  make cpp          Export the instrument to generated/cremona.cpp (C++, faust-rs)' \
 	  '  make clean        Remove generated/ and test-results/' \
 	  '' \
@@ -32,9 +36,11 @@ help:
 check:
 	"$(FAUSTRS)" dsp/cremona.dsp -o /dev/null
 	"$(FAUSTRS)" -single dsp/cremona.dsp -o /dev/null
+	"$(FAUSTRS)" dsp/cremona_web.dsp -o /dev/null
 	FAUSTPROBE="$(FAUSTPROBE)" "$(NODE)" scripts/check_params.mjs
 	"$(NODE)" scripts/gen_tables.mjs --check
 	"$(NODE)" scripts/gen_presets.mjs --check
+	"$(NODE)" scripts/gen_web.mjs --check
 
 parity:
 	mkdir -p test-results
@@ -45,6 +51,21 @@ tables:
 
 presets:
 	"$(NODE)" scripts/gen_presets.mjs
+
+# The web page: the original page, with the Faust port in its AudioWorklet.
+web: web/dsp/cremona.wasm
+	"$(NODE)" scripts/gen_web.mjs
+
+web/dsp/cremona.wasm: dsp/cremona.dsp dsp/cremona_web.dsp dsp/cremona_tables.lib
+	mkdir -p web/dsp
+	"$(FAUSTRS)" -lang wasm -double --timeout 0 dsp/cremona_web.dsp -o $@
+
+web-check: web
+	mkdir -p test-results
+	"$(NODE)" tests/web_check.mjs --json test-results/web-check.json
+
+web-serve: web
+	$(PYTHON) -I scripts/web_serve.py $(PORT)
 
 cpp:
 	mkdir -p generated

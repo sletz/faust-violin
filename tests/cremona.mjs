@@ -18,3 +18,10 @@ const ui = /const CONTROLS = (\[[\s\S]*?\]\]);/.exec(html);
 export const CONTROLS = new Function(`return ${ui[1]};`)();
 const pr = /const PRESETS = (\{[^}]*\});/.exec(html);
 export const PRESETS = new Function(`return ${pr[1]};`)();
+
+// The performance script of the page (the pieces, their scores, the gestures of
+// the recorded violinist, perform()), run with the model's constants in scope.
+const perf = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x => x[1]).find(s => s.includes('const TAKE'));
+export const performance = new Function(`${source}
+${perf}
+return { perform, PIECES, player, TAKE };`)();
