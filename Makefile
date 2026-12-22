@@ -6,7 +6,7 @@ PYTHON ?= python3
 NODE ?= node
 PORT ?= 8090
 
-.PHONY: help check parity tables presets web web-check web-serve cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
+.PHONY: help check parity tables presets web web-check web-serve pages cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
 	@printf '%s\n' \
@@ -26,6 +26,7 @@ help:
 	  '  make web          Build the web page: web/dsp/cremona.wasm (dsp/cremona_web.dsp) and web/index.html' \
 	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 30 cases' \
 	  '  make web-serve    Serve the project on http://127.0.0.1:$(PORT)/web/ (AudioWorklet, Web MIDI)' \
+	  '  make pages        Rebuild web/ and commit it to the gh-pages branch (push it with git push origin gh-pages)' \
 	  '  make cpp          Export the instrument to generated/cremona.cpp (C++, faust-rs)' \
 	  '  make clean        Remove generated/ and test-results/' \
 	  '' \
@@ -66,6 +67,11 @@ web-check: web
 
 web-serve: web
 	$(PYTHON) -I scripts/web_serve.py $(PORT)
+
+# GitHub Pages: https://sletz.github.io/faust-violin/web/
+pages:
+	$(MAKE) -B web
+	sh scripts/publish_pages.sh
 
 cpp:
 	mkdir -p generated

@@ -72,9 +72,11 @@ out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
 - Commit only when the user asks; one commit per coherent change, with a
   subject in the style of the history.
 - Name the files you stage, never `git add -A` or `git commit -a`.
-- Never push, never create a remote, and never publish anything unless the
-  user asks.
+- Push and publish (`make pages`, then `git push origin gh-pages`) only when
+  the user asks. The repository is github.com/sletz/faust-violin, the page
+  https://sletz.github.io/faust-violin/web/.
 - `reference/` changes only when following an upstream update of
   georgi/violin, recorded in `reference/UPSTREAM_COMMIT`; then run
   `make tables presets check parity`.
-- georgi/violin has no license: do not add one to this repository.
+- The port is MIT (`LICENSE`); `reference/` is georgi/violin's, which has no
+  license: never put it under the port's license.

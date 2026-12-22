@@ -50,9 +50,10 @@ Faust port in its AudioWorklet in place of the JavaScript model.
 - `tests/` — the parity tests: the original model run in Node against the
   port (`make parity`) and against the web engine (`make web-check`).
 
-**License.** georgi/violin has no license file: its code is all rights
-reserved by default. The port is a translation of it, so this repository
-gives it no license either; ask the author before distributing either.
+**License.** The port (everything outside `reference/`) is under the MIT
+license (`LICENSE`). `reference/` is a copy of georgi/violin, which has no
+license file: it stays its author's, and the MIT license does not apply to
+it.
 
 ## Requirements
 
