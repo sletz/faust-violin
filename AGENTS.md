@@ -46,7 +46,11 @@ out of date. Change the page through `scripts/gen_web.mjs`, not by hand.
    of the original (the products of `tap()`, the sums in their order). Faust
    turns a division by a constant into a product by its inverse; where an
    exact quotient matters (a ratio truncated to an integer, as
-   `fs / 48000` in the hall), divide by `opaque(constant)`.
+   `fs / 48000` in the hall), divide by `opaque(constant)`. Library
+   functions are welcome in the linear parts (body, hall, decimation), where
+   another rounding stays at 1e-14; not in the loop of the strings, whose
+   friction amplifies it. `de.fdelay1` is not `de.fdelay`: its second tap is
+   read a sample late, which matters when the delay moves.
 3. **A change of `dsp/` runs `make check`, `make parity`,
    `make check-robust` and `make web-check`** before it is committed (a
    change of `web/` runs `make web-check`); report the counts in the

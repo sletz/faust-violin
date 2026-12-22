@@ -140,8 +140,7 @@ with {
   // "Below the air mode the f-holes and the plates cancel": high-pass at 330 Hz, transposed direct form II
   hw = TAU * 330 / FS; hal = sin(hw) / 1.9; ha0 = 1 + hal;
   hb = (1 + cos(hw)) / 2 / ha0; h1 = 2 * cos(hw) / ha0; h2 = (hal - 1) / ha0;
-  hp(u) = (st ~ (_, _)) : (!, !, _)
-  with { st(z1, z2) = -2 * hb * u + h1 * p + z2, hb * u + h2 * p, p with { p = hb * u + z1; }; };
+  hp = fi.tf22t(hb, -2 * hb, hb, 0 - h1, 0 - h2);
 };
 
 //============================ Hall (class Hall) ==============================
@@ -164,20 +163,17 @@ with {
   mod = 14 + 12 * sin(lfo);
   // The network: W(j), the values written in the lines; inside the recursion
   // they arrive one sample late, so a read q samples back is W @ (q - 1).
-  net = loop ~ si.bus(16) : (si.block(16), si.bus(8))
+  net = loop ~ si.bus(8) : (si.block(8), si.bus(8))
   with {
-    loop = named(16, lines);
-    lines(l) = par(j, 8, wN(j)), par(j, 8, lpN(j)), par(j, 8, oN(j))
+    loop = named(8, lines);
+    lines(l) = par(j, 8, wN(j)), par(j, 8, oN(j))
     with {
-      W(j) = nth(l, j); LP(j) = nth(l, 8 + j);
+      W(j) = nth(l, j);
       y(j) = ite(j < 2, yMod, W(j) @ min(16000, len(j) - 1))
       with {
-        dd = len(j) + ite(j == 1, 28 - mod, mod);
-        q = int(dd); f = dd - q;
-        yMod = W(j) @ min(16100, max(0, q - 1)) * (1 - f) + W(j) @ min(16100, max(0, q)) * f;
+        yMod = W(j) : de.fdelay(16383, len(j) + ite(j == 1, 28 - mod, mod) - 1);
       };
-      lpN(j) = LP(j) + 0.52 * (y(j) - LP(j));
-      oN(j) = lpN(j) * g(j);
+      oN(j) = lag(0.52, y(j)) * g(j);
       total = sum(j, 8, oN(j)) * 0.25;
       wN(j) = xin * ite(j % 2, -0.5, 0.5) + oN(j) - total;
     };
@@ -339,13 +335,9 @@ with {
   // render: the weighted sum at the bridge and the fourth-order decimation filter
   fsum = sum(i, 4, coreF(i) * gain(i)) + 1e-15;
   aaw = TAU * 0.39 / OS;
-  aa(Q, u) = (st ~ (_, _)) : (!, !, _)
-  with {
-    c = cos(aaw); al = sin(aaw) / 2 / Q; a0 = 1 + al;
-    b = (1 - c) / 2 / a0; a1 = 2 * c / a0; a2 = (al - 1) / a0;
-    st(z1, z2) = 2 * b * u + a1 * y + z2, b * u + a2 * y, y with { y = b * u + z1; };
-  };
-  x = aa(1.3066, aa(0.5412, fsum));
+  aa(Q) = fi.tf22t(b, 2 * b, b, -2 * c / a0, (1 - al) / a0)
+  with { c = cos(aaw); al = sin(aaw) / 2 / Q; a0 = 1 + al; b = (1 - c) / 2 / a0; };
+  x = fsum : aa(0.5412) : aa(1.3066);
 };
 
 //============================ Host port (web build) =========================

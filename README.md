@@ -131,6 +131,9 @@ it follows. The structure:
   Lagrange and linear taps are written out with the products of `tap()` and
   `tapLin()` in their order. The increments that `tune()` and `bow()` set at a
   control tick are added on every run, as `incoming()` and `advance()` do.
+- **Libraries.** The high-pass of the body and the decimation filter are
+  `fi.tf22t`, the original's structure; the modulated lines of the hall are
+  read with `de.fdelay`. They round differently, by about 1e-14 of the output.
 - **Randomness.** The xorshift generators of the strings run on 32-bit
   integers. String 0's generator is also the player's (`Violin.rnd` is bound
   to it): its state goes from `control()` (six draws) into the strings (one
@@ -190,8 +193,8 @@ a Float32Array). The check fails when the string shapes are read one step
 off (19 of 30 cases).
 
 **Cost.** Rendering *Jupiter* at 48 kHz (Apple M5), the page's
-WebAssembly build runs at about 16× real time in Node and 17× in Chromium
-(Export WAV), where the original's JavaScript runs at about 32× and 31×.
+WebAssembly build runs at about 17× real time in Node and in Chromium
+(Export WAV), where the original's JavaScript runs at about 33× and 31×.
 Two changes account for most of the speed so far; neither changes a sample
 of the double build in the renders compared.
 
@@ -223,7 +226,7 @@ the events the page's handlers would fire; faustprobe renders
 the same frames. A case passes when the largest sample difference, on both
 channels, stays 60 dB under the reference peak, and the idle frames (exact
 zeros) are the same. **62 / 62 cases pass; the worst difference is
-−225.7 dB, the median −249.0 dB** of the peak: the port computes the same
+−225.6 dB, the median −249.1 dB** of the peak: the port computes the same
 samples as the original, to the last bits of double precision. Cases: open
 strings and stopped notes across the keyboard, legato on one string and
 across strings, a release to silence and a new note, staccato, bow changes,
@@ -273,5 +276,5 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Body resonators | direct form | the same filter with small coefficients, for single precision (above) |
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
-| Speed | the JavaScript model, about 32× real time in Node, 31× in Chromium | about 16× real time in WebAssembly (Node), 17× in Chromium, 15× with faustprobe |
+| Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe |
 | Compiler | | faust-rs only (`ondemand`) |
