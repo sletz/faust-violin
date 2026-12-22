@@ -19,14 +19,14 @@ import { FaustWasmDsp } from "./faust-wasm-dsp.js";
 // Constants of the original model
 export const TAU = 2 * Math.PI, CTL = 16, SIZE = 2048, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7;
 export const OPEN = [55, 62, 69, 76];
-export const TEL = { f0: 0, time: 1, lead: 2, v: 3, force: 4, beta: 5, bow: 6, gate: 7, level: 8, count: 9, weight: 10, pitch: 14, energy: 18, modes: 22, shape: 40, size: 40 + 4 * SHAPE };
+export const TEL = { f0: 0, time: 1, lead: 2, v: 3, force: 4, beta: 5, bow: 6, gate: 7, level: 8, count: 9, weight: 10, pitch: 14, energy: 18, modes: 22, player: 34, shape: 40, size: 40 + 4 * SHAPE };
 export const EV = { NOTE: 0, LIFT: 1, DYN: 2, VIB: 3, END: 4, PLUCK: 5, TREM: 6, HAND: 7, FINGER: 8, LOAD: 9 };
 const K = 8, HIST = 8;   // event slots and string steps per sample of dsp/cremona.dsp
 const KNOBS = ["Bow/Bow_pressure", "Bow/Bow_velocity", "Bow/Bow_position", "Left_hand/Vibrato_rate", "Left_hand/Vibrato_depth",
   "Instrument/Resonance", "Bow/Bow_noise", "Instrument/Damping", "Instrument/Reverb", "Instrument/Volume", "Port/human"];
 // Outputs of dsp/cremona_web.dsp
 const O = { lead: 2, v2: 3, lastN: 4, lastBeta: 5, bowPos: 6, gate: 7, hand: 8, level: 9, strokes: 10, fe: 11,
-  wt: 12, pitch: 16, energy: 20, idle: 24, bands: 25, run: 37, f0: 38, db: 42, dn: 46, slipped: 50, bri: 54, nut: 86 };
+  wt: 12, pitch: 16, energy: 20, idle: 24, bands: 25, run: 37, f0: 38, db: 42, dn: 46, slipped: 50, bri: 54, nut: 86, player: 118 };
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 export class CremonaEngine {
@@ -157,6 +157,8 @@ export class CremonaEngine {
     t[7] = gate || hand ? 1 : 0; t[8] = v[O.level]; t[9] = v[O.strokes];
     for (let i = 0; i < 4; i++) { t[10 + i] = v[O.wt + i] * v[O.fe]; t[14 + i] = v[O.pitch + i]; t[18 + i] = Math.sqrt(v[O.energy + i]); }
     for (let i = 0; i < 12; i++) t[22 + i] = v[O.bands + i];
+    // not in the original: pressure, speed, vibrato extent, vibrato, as the player plays them (the page's Gestures)
+    for (let i = 0; i < 4; i++) t[TEL.player + i] = v[O.player + i];
     return t;
   }
 }
