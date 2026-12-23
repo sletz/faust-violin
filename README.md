@@ -34,6 +34,13 @@ Faust port in its AudioWorklet in place of the JavaScript model. The page and
 the plugin have a tab for each of the instruments made from the same model: the
 violin, a **viola**, a **cello** and a **double bass**.
 
+| Violin | Viola | Cello | Double bass |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/violin.jpg" width="200" alt="The violin, drawn by the 3D view of the page"> | <img src="docs/images/viola.jpg" width="200" alt="The viola, drawn by the 3D view of the page"> | <img src="docs/images/cello.jpg" width="200" alt="The cello, drawn by the 3D view of the page"> | <img src="docs/images/bass.jpg" width="200" alt="The double bass, drawn by the 3D view of the page"> |
+
+The four instruments in the 3D view of the page, all drawn at the same size here. In the
+page, the violin and the viola lie on their side.
+
 - `dsp/bowedstrings.lib` — the model, a Faust library documented as the standard
   ones ([its documentation](docs/bowedstrings.md)): the instruments with their player,
   and their parts, for other programs; the ten knobs of the page under the same names,
@@ -193,8 +200,6 @@ it follows. The structure:
   both computed by `scripts/gen_tables.mjs` with the original's code.
 
 ## The other instruments
-
-<img src="docs/images/cello.jpg" width="49%" alt="The cello, in the 3D view of the page"> <img src="docs/images/bass.jpg" width="49%" alt="The double bass">
 
 The original has only the violin. The others are its violin with other
 constants, and nothing else: `dsp/cello.dsp` is
