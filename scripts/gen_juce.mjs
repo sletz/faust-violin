@@ -13,5 +13,5 @@ const patch = (from, to) => { if (html.split(from).length !== 2) throw new Error
 const ui = '<script>\n// ═══════════════════════════════════════════════════════════════════════════\n// USER INTERFACE\n';
 patch(ui, `<script>\n${read('juce/page/native-audio.js')}</script>\n${ui}`);
 patch('</script>\n</body>', `</script>\n<script>\n${read('juce/page/native-sync.js')}</script>\n</body>`);
-patch('dsp/bowed.dsp, compiled to WebAssembly">', 'dsp/bowed.dsp, compiled to C++">');
+patch('dsp/bowedstrings.lib, compiled to WebAssembly">', 'dsp/bowedstrings.lib, compiled to C++">');
 writeFileSync(process.argv[2], html);

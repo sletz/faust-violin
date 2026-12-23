@@ -1,0 +1,1648 @@
+//################################ bowedstrings.lib #######################################
+// A library of bowed string instruments: the violin, the viola, the cello and the double
+// bass, physically modelled, with the player who bows them, a small hall, and a stage for
+// the players of a quartet. Its official prefix is `bw`.
+//
+// It is the Faust port of [Cremona](https://github.com/georgi/violin), a physically
+// modelled solo violin written in JavaScript, which it follows sample for sample
+// (the violin within -220 dB in double precision), extended to a family of instruments:
+//
+// * **four strings**, each a pair of digital waveguides of velocity waves on the two sides
+//   of the bow, with a loss filter and an all-pass pair for the stiffness, torsional waves,
+//   and a coupling at the bridge;
+// * **a bow**, whose friction sticks and slips (Friedlander's construction, with its
+//   hysteresis), run at about 180 kHz;
+// * **a player**, who turns a note, a gate and ten knobs into bow strokes, bow changes,
+//   vibrato, slides and small irregularities;
+// * **a modal body** of some 200 resonators, heard by two microphones;
+// * **a hall**, a feedback delay network, and **a stage** that seats several players.
+//
+// The library is organized as follows:
+//
+// * [Global Variables](#global-variables): rates and friction constants.
+// * [Instruments](#instruments): the constants of the four instruments, and how to write others.
+// * [Bow and Strings](#bow-and-strings): friction, bow force, a bowed string without a player.
+// * [Body and Radiation](#body-and-radiation): modal body, evenness, hall, limiter.
+// * [Complete Instruments](#complete-instruments): instruments with their player, ready to play.
+// * [Stage](#stage): the places of several players in the stereo image, and the room around them.
+//
+// #### Compilers
+//
+// The strings and the player run in an `ondemand`, several times per sample or once every
+// 16 samples. This primitive exists in [faust-rs](https://github.com/grame-cncm/faust-rs) and
+// not in the C++ `faust` compiler: the functions that need it say *faust-rs only*. The others
+// (friction, bow force, body, evenness, hall, limiter, stage) compile with both.
+//
+// #### Usage
+//
+// ```
+// bw = library("bowedstrings.lib");
+// process = bw.violin_ui;
+// ```
+//
+// The library reads the constants of the instruments in `violin.lib`, `viola.lib`,
+// `cello.lib`, `bass.lib` and their `_tables.lib`, which stay beside it.
+//
+// #### Conventions
+//
+// * An instrument is an environment (`bw.cello`), given to the functions as their first
+//   parameter, `ins`. It must be known at compile time.
+// * Strings are numbered from 0, the lowest, to 3.
+// * The contact point of the bow is `beta`, its distance to the bridge as a fraction of the
+//   sounding length: 0.02 (sul ponticello) to 0.25 (sul tasto), 0.11 in ordinary playing.
+// * Speeds are in m/s; the force of the bow is divided by the wave impedance of the string,
+//   and so is a speed too: `bowForce` gives its useful values.
+// * The names that start with an underscore are internal and may change.
+//
+// #### References
+//
+// * <https://github.com/georgi/violin>
+// * <https://github.com/sletz/faust-violin>
+// * J. O. Smith III, *Physical Audio Signal Processing*, "Bowed Strings": <https://ccrma.stanford.edu/~jos/pasp/Bowed_Strings.html>
+// * M. E. McIntyre, R. T. Schumacher, J. Woodhouse, "On the oscillations of musical instruments", JASA 74(5), 1983
+// * J. C. Schelleng, "The bowed string and the player", JASA 53(1), 1973
+// * L. Cremer, *The Physics of the Violin*, MIT Press, 1984
+//########################################################################################
+// Authors: GRAME-CNCM, Stéphane Letz.
+// Faust port: Copyright (c) 2026 Stéphane Letz (GRAME), MIT license (the file LICENSE of
+// the repository). The original model is the work of the author of georgi/violin, whose
+// repository has no license file.
+
+declare name "Faust Bowed Strings Library";
+declare version "1.0.0";
+declare author "GRAME-CNCM, Stéphane Letz (Faust port and family), after georgi/violin (original model)";
+declare copyright "Copyright (c) 2026 Stéphane Letz (GRAME)";
+declare license "MIT";
+
+ba = library("basics.lib");
+de = library("delays.lib");
+fi = library("filters.lib");
+ma = library("maths.lib");
+re = library("reverbs.lib");
+si = library("signals.lib");
+sp = library("spats.lib");
+
+//=================================Global Variables=======================================
+// Rates of the model and constants of the friction. They can be replaced in a copy of the
+// library: `bw = library("bowedstrings.lib")[staticFriction = 0.9;];`.
+//========================================================================================
+
+//-----------------`(bw.)controlPeriod`-----------------
+// How often the player acts, in samples: the control logic runs once every
+// `controlPeriod` samples, and the strings go linearly from one of its values to the next.
+//
+// #### Usage
+//
+// ```
+// controlPeriod : _
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// controlPeriod_test = bw.controlPeriod;
+// ```
+//------------------------------------------------------
+declare controlPeriod license "MIT";
+controlPeriod = 16;
+
+//-----------------`(bw.)oversampling`------------------
+// How many steps the strings run per sample: the integer that brings them nearest to
+// 180 kHz, 4 at 44.1 and 48 kHz, 2 at 88.2 and 96 kHz, 1 from 176.4 kHz.
+//
+// #### Usage
+//
+// ```
+// oversampling : _
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// oversampling_test = bw.oversampling;
+// ```
+//------------------------------------------------------
+declare oversampling license "MIT";
+oversampling = int(max(1, floor(180000 / ma.SR + 0.5)));   // Violin constructor: Math.round(180000 / fs)
+
+//-----------------`(bw.)staticFriction`, `(bw.)dynamicFriction`, `(bw.)stribeckSpeed`-----------------
+// The friction of rosin: the coefficient while the string sticks to the bow (0.8), the one it
+// tends to when it slips fast (0.3), and the speed, in m/s, at which it is half-way between
+// them (0.1). At a slip speed `s` the coefficient is
+// `dynamicFriction + (staticFriction - dynamicFriction) * stribeckSpeed / (stribeckSpeed + s)`.
+//
+// #### Usage
+//
+// ```
+// staticFriction : _
+// dynamicFriction : _
+// stribeckSpeed : _
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// staticFriction_test = bw.staticFriction;
+// dynamicFriction_test = bw.dynamicFriction;
+// stribeckSpeed_test = bw.stribeckSpeed;
+// ```
+//------------------------------------------------------
+declare staticFriction license "MIT";
+staticFriction = 0.8;
+declare dynamicFriction license "MIT";
+dynamicFriction = 0.3;
+declare stribeckSpeed license "MIT";
+stribeckSpeed = 0.1;
+
+//-----------------`(bw.)torsionalAdmittance`, `(bw.)torsionalSpeed`-----------------
+// The torsion of the string under the bow: how easily it twists compared with how easily it
+// moves sideways (0.3), and how much faster the torsional waves run than the transverse ones (5.2).
+//
+// #### Usage
+//
+// ```
+// torsionalAdmittance : _
+// torsionalSpeed : _
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// torsionalAdmittance_test = bw.torsionalAdmittance;
+// torsionalSpeed_test = bw.torsionalSpeed;
+// ```
+//------------------------------------------------------
+declare torsionalAdmittance license "MIT";
+torsionalAdmittance = 0.3;
+declare torsionalSpeed license "MIT";
+torsionalSpeed = 5.2;
+
+//---------------- Internal helpers ----------------
+// The comments of the internal code name the method of the original that each block follows:
+// classes BowedString, Body, Hall and Violin of its element <script id="dsp">.
+_TAU = 2 * ma.PI;
+_FSI = ma.SR * oversampling;           // rate of the strings
+_H = controlPeriod / ma.SR;            // Violin.control: h
+_first = ba.time == 0;
+_tick = (ba.time % controlPeriod) == 0;   // Violin.render: control() every CTL samples, from sample 0
+_hz(m) = 440 * pow(2, (m - 69) / 12);
+_clamp(lo, hi, x) = min(hi, max(lo, x));
+_ite(c, t, e) = select2(c, e, t);      // c ? t : e
+_not(c) = c == 0;
+// Faust turns a division by a constant into a product by its inverse; _opaque()
+// keeps the division where the original's exact quotient matters (fs / 48000 = 1
+// in the hall, whose delays are truncated to integers).
+_opaque(x) = x <: _ite(1 - 1', _, mem);
+// over the four strings: f at a run-time index, and "is it true of one of them?"
+_stringAt(s, f) = par(i, 4, f(i)) : ba.selectn(4, s);
+_anyString(f) = f(0) | f(1) | f(2) | f(3);
+// Records. _named(n, f) is a block of n inputs that hands them to f as one list;
+// _nth(l, k) is its k-th value. A record (evState, ctlOut, ...) names the fields
+// of such a list, or of the outputs of a block: r = evState(_nth(l)); r.gate, r.want(i).
+_named(1, f) = f;
+_named(n, f) = \(x).(_named(n - 1, \(l).(f((x, l)))));
+_nth(l, k) = ba.take(k + 1, l);
+_outOf(block, k) = block : ba.selector(k, outputs(block));
+// One-pole smoothing towards x, from v0 (0 when not given). In an ondemand, this
+// and every other recursion advances once per run of the block, whose outputs hold
+// in between: the state of control() lives in its block, next to what computes it.
+_lagFrom(v0, k, x) = (\(q).(y + k * (x - y) with { y = _ite(_first, v0, q); })) ~ _;
+_lag(k, x) = (\(y).(y + k * (x - y))) ~ _;
+// xorshift of BowedString.rnd on int32: s ^= s << 13; s ^= s >>> 17; s ^= s << 5
+_xs(s) = c with { a = s xor (s << 13); b = a xor ((a >> 17) & 32767); c = b xor (b << 5); };
+_rnd(s) = s * 4.656612873e-10;
+_LINES = 8;                            // string steps per sample that a display can follow: rates from 22.05 kHz
+_SLOTS = 8;                            // events per sample of the host port
+
+//====================================Instruments=========================================
+// What tells one instrument from another. An instrument is an environment that the other
+// functions take as their first parameter.
+//========================================================================================
+
+//-----------------`(bw.)violin`, `(bw.)viola`, `(bw.)cello`, `(bw.)bass`-----------------
+// The four instruments. The violin has the constants of the original model; those of the
+// others are estimates, scaled from it and set by measuring the notes they give, not
+// measurements of real instruments.
+//
+// | Instrument | Open strings | Range (MIDI) | Modes of the body |
+// | --- | --- | --- | --- |
+// | `violin` | G3 D4 A4 E5 | 55 to 100 | 208 |
+// | `viola` | C3 G3 D4 A4 | 48 to 93 | 217 |
+// | `cello` | C2 G2 D3 A3 | 36 to 81 | 223 |
+// | `bass` | E1 A1 D2 G2 | 28 to 73 | 235 |
+//
+// #### Usage
+//
+// ```
+// violin.LOW : _
+// viola.LOW : _
+// cello.LOW : _
+// bass.LOW : _
+// ```
+//
+// The fields of an instrument are constants, known at compile time:
+//
+// * `OPENS`: the four open strings, MIDI notes, from the lowest
+// * `LOW`, `HIGH`, `KEY`: the lowest and the highest note, and the one a keyboard starts on
+// * `SIZE`: length of the delay lines of a string, a power of two longer than a period of the
+//   lowest note in steps of the strings (about 180 kHz)
+// * `BRIDGEF`: cutoff of the reflection at the bridge, in Hz
+// * `RING`: ringing time T60, in s, of an open string, under a finger, and of a finger that
+//   leaves; `RINGF`: the frequency at which they hold, in Hz
+// * `LOSSF`, `LOSSD`: cutoff of the losses at the finger on string 0, and what each next string adds, in Hz
+// * `CATCH`: how long a stroke takes to catch the string, 1 for the violin
+// * `CORNERF`: above it, a light bow or one far from the bridge takes treble away, in Hz
+// * `DRYF`: low-pass of the path that does not go through the modes of the body, in Hz
+// * `HPF`: high-pass, below the air mode of the body, in Hz
+// * `BANDF`: where the bands of the dense modes start, in Hz (for a display only)
+// * `tables`: the body: `nModes` modes with their frequencies `modeFreq` (Hz), quality
+//   factors `modeQ` and gains `modeGL` and `modeGR` on the two sides, then the evenness of the
+//   notes, `evenTable`, 47 gains from `LOW` for each of the seven rates `evenRates`
+//
+// #### Example
+//
+// Another instrument is one of these with some fields replaced, here a cello strung G2 D3 A3 E4,
+// an octave below the violin (`LOW` does not move: `evenTable` starts there):
+//
+// ```
+// bw = library("bowedstrings.lib");
+// tenor = library("cello.lib")[OPENS = (43, 50, 57, 64);];
+// process = bw.bowedInstrument_ui(tenor);
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// violin_test = bw.violin.LOW;
+// viola_test = bw.viola.LOW;
+// cello_test = bw.cello.LOW;
+// bass_test = bw.bass.LOW;
+// ```
+//------------------------------------------------------
+declare violin license "MIT";
+violin = library("violin.lib");
+declare viola license "MIT";
+viola = library("viola.lib");
+declare cello license "MIT";
+cello = library("cello.lib");
+declare bass license "MIT";
+bass = library("bass.lib");
+
+//==================================Bow and Strings=======================================
+// The bow on the string, without a player.
+//========================================================================================
+
+//-----------------`(bw.)bowFriction`-------------------
+// The contact between the hair and the string: finds the friction that agrees with both the
+// rosin, whose friction falls as the slip speed rises, and the string, whose speed rises
+// with the force it gets (Friedlander's construction). Where two solutions exist, the string
+// stays in the state it was in: the hysteresis that flattens a note under a heavy bow.
+//
+// Compiles with faust and faust-rs.
+//
+// #### Usage
+//
+// ```
+// bowFriction(force, sticks, dv) : _,_
+// ```
+//
+// Where:
+//
+// * `force`: force of the bow, positive, relative to the wave impedance of the string (see `bowForce`)
+// * `sticks`: 1 when the string stuck to the bow at the step before, else 0
+// * `dv`: speed of the bow minus the speed the surface of the string would have without friction, in m/s
+//
+// The outputs are the speed that the friction gives to the string, in m/s, to add to the
+// waves that leave the bow on both sides (`torsionalAdmittance` times it to the torsional
+// ones), and 1 when the string sticks now, else 0.
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// bowFriction_test = loop ~ (!, _)
+// with { loop(sticks) = bw.bowFriction(0.5, sticks, os.osc(100)); };
+// ```
+//
+// #### References
+//
+// * M. E. McIntyre, J. Woodhouse, "On the fundamentals of bowed-string dynamics", Acustica 43(2), 1979
+//------------------------------------------------------
+declare bowFriction license "MIT";
+bowFriction(force, sticks, dv) = u, stuck
+with {
+  m = abs(dv);
+  NTt = force * (1 + torsionalAdmittance);
+  // Friedlander intersection. The outer root gives the hysteresis.
+  test = (sticks == 0) | (m > NTt * staticFriction);
+  c = m - NTt * dynamicFriction;
+  D = (stribeckSpeed + c) * (stribeckSpeed + c) - 4 * stribeckSpeed * NTt * (staticFriction - dynamicFriction);
+  slip = _ite(test, _ite(D < 0, 0, (c - stribeckSpeed + sqrt(max(0, D))) / 2), 0);
+  stuck = slip <= 0;
+  uSlip = force * (dynamicFriction + (staticFriction - dynamicFriction) * stribeckSpeed / (stribeckSpeed + slip));
+  u = _ite(stuck, dv / (1 + torsionalAdmittance), _ite(dv < 0, -uSlip, uSlip));
+};
+
+//-----------------`(bw.)bowForce`----------------------
+// The force of the bow that gives a sustained note. Below Schelleng's minimum the string
+// whistles, above his maximum it scratches, and both move with the contact point: `pressure`
+// goes from the first (0) to the second (1), whatever the place and the speed of the bow.
+//
+// Compiles with faust and faust-rs.
+//
+// #### Usage
+//
+// ```
+// bowForce(pressure, beta, speed) : _
+// ```
+//
+// Where:
+//
+// * `pressure`: place between the two limits, 0 to 1 (0.5 for an ordinary note)
+// * `beta`: contact point, as a fraction of the sounding length, 0.02 to 0.25
+// * `speed`: speed of the bow, positive, in m/s
+//
+// The output is a force relative to the wave impedance of the string, for `bowFriction` and `bowedString`.
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// bowForce_test = bw.bowForce(0.5, 0.11, 0.2);
+// ```
+//
+// #### References
+//
+// * J. C. Schelleng, "The bowed string and the player", JASA 53(1), 1973
+//------------------------------------------------------
+declare bowForce license "MIT";
+bowForce(pressure, beta, speed) = lo * pow(hi / lo, pressure) * speed / ((staticFriction - dynamicFriction) * beta)
+with { hi = _forceMax(beta); lo = _forceMin(beta); };
+
+_forceMax(beta) = 0.72 * pow(min(1, beta / 0.08), 0.7);
+_forceMin(beta) = min(0.26, _forceMax(beta) * 0.75);
+
+//-----------------`(bw.)bowedString`-------------------
+// A string of an instrument, bowed by signals: no player, no body, no noise. It is the
+// function to use to give the string gestures of one's own, or another body. The three other
+// strings are open and ring in sympathy, since the four are coupled at the bridge.
+//
+// The controls are read every `controlPeriod` samples and go linearly from one value to the
+// next. The strings run `oversampling` times per sample, and are filtered before they come
+// back to the audio rate. *faust-rs only*.
+//
+// #### Usage
+//
+// ```
+// bowedString(ins, STRING, damping, freq, beta, speed, force) : _
+// ```
+//
+// Where:
+//
+// * `ins`: the instrument, `violin`, `viola`, `cello`, `bass` or another (known at compile time)
+// * `STRING`: number of the string, 0 (the lowest) to 3 (known at compile time)
+// * `damping`: damping of the strings, 0 to 1 (0.3 for the instruments of this library)
+// * `freq`: frequency of the note in Hz, not lower than the open string
+// * `beta`: contact point, as a fraction of the sounding length, 0.02 to 0.25
+// * `speed`: speed of the bow in m/s, negative for the other direction, about 0.05 to 1
+// * `force`: force of the bow, see `bowForce`; 0 lets the string ring
+//
+// The output is the wave that arrives at the bridge.
+//
+// #### Example
+//
+// A cello string through the body of a cello:
+//
+// ```
+// bw = library("bowedstrings.lib");
+// process = bw.bowedString(bw.cello, 3, 0.3, 220, 0.11, 0.3, bw.bowForce(0.5, 0.11, 0.3)) : bw.body(bw.cello, 0.85) : _,_,!;
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// bowedString_test = bw.bowedString(bw.violin, 2, 0.3, 440, 0.11, 0.3, bw.bowForce(0.5, 0.11, 0.3));
+// ```
+//------------------------------------------------------
+declare bowedString license "MIT";
+bowedString(ins, STRING, damping, freq, beta, speed, force)
+  = _outOf((oversampling, _tick, 0, 48271, speed, 0, par(i, 4, string(i))) : ondemand(_strings(ins)), 0)
+with {
+  // the inputs of one string, in the order of _strings
+  string(i) = db(i), dn(i), ba.sAndH(_first, db(i)), ba.sAndH(_first, dn(i)), lp(i), g(i), N(i), 0.2 * sqrt(place(i) / 0.1), 0, 0
+  with {
+    db(i) = loop(i) : (_, !, !, !); dn(i) = loop(i) : (!, _, !, !); lp(i) = loop(i) : (!, !, _, !); g(i) = loop(i) : (!, !, !, _);
+  };
+  bowed(i) = i == STRING;
+  f0(i) = _ite(bowed(i), freq, _hz(_nth(ins.OPENS, i)));
+  place(i) = _ite(bowed(i), _clamp(0.02, 0.25, beta), 0.11);
+  N(i) = _ite(bowed(i), max(0, force), 0);
+  loop(i) = _tune(ins, i, f0(i), place(i), _ringTime(ins, _nth(ins.RING, _ite(bowed(i), 1, 0)), damping, f0(i)), _lossCutoff(ins, i, damping));
+};
+
+// Violin.control: the ringing time of a note, from the one of its string (a field of RING), and the cutoff of the losses at the finger
+_ringTime(ins, ring, damping, f0) = ring * pow(2, 1.6 - 5 * damping) * pow(ins.RINGF / f0, 0.4);
+_lossCutoff(ins, s, damping) = (ins.LOSSF + ins.LOSSD * s) * pow(2, 0.6 - 2 * damping);
+
+// BowedString.tune: loop losses, stiffness, and the delays without the phase delays of the loop filters.
+// Outputs: the delays on the side of the bridge and of the nut, in steps, the pole of the loss filter, the gain of the loop
+_tune(ins, s, f0, beta, T60, fc) = db, dn, lp, g
+with {
+  w = _TAU * f0 / _FSI; P = _FSI / f0; sw = sin(w); c = cos(w);
+  q = exp(-_TAU * ins.BRIDGEF / _FSI);
+  lp = exp(-_TAU * fc / _FSI);
+  ap = -0.8 + 0.09 * s;
+  g = pow(10, -3 / (f0 * T60));
+  tbd = atan(q * sw / (1 - q * c)) / w;
+  tnd = atan(lp * sw / (1 - lp * c)) / w + 2 - 4 * atan(ap * sw / (1 + ap * c)) / w;
+  db = max(2, beta * P - tbd);
+  dn = _clamp(2, ins.SIZE - 8, P - db - tbd - tnd);
+};
+
+//---------------- Internal: the strings (class BowedString) ----------------
+// One run of this block is one step of the four strings (Violin.render, the
+// loop over os). Inputs, the same on the OS runs of a sample:
+//   ctl, mob, seedIn, vbT, noise, then for each string: dbT, dnT, dbF, dnF,
+//   lossP, gLoss, NT, gain, pluckEv, iext
+// Outputs: the decimated sum x (after the fourth-order filter of the
+// constructor), the random state of string 0 (shared with Violin.rnd), the
+// wave arriving at the bridge of each string (BowedString.f) and the remaining
+// steps of each pluck (BowedString.extN); then, for the display of the web
+// build (BowedString.shape and the stroboscope of Violin.render), the delays
+// db and dn of each string, whether it slipped during this sample
+// (BowedString.slipped), and the last _LINES values written in its bridge-side
+// and nut-side lines, from which the page rebuilds the lines.
+_strings(ins) = _named(5 + 10 * 4, stringsOn)
+with {
+  stringsOn(l)
+    = x, seed(0), par(i, 4, coreF(i)), par(i, 4, extN(i)),
+      par(i, 4, db(i)), par(i, 4, dn(i)), par(i, 4, slipped(i)),
+      par(i, 4, par(j, _LINES, coreW(i, 6) @ j)), par(i, 4, par(j, _LINES, coreW(i, 7) @ j))
+  with {
+    ctl = _nth(l, 0); mob = _nth(l, 1); seedIn = _nth(l, 2); vbT = _nth(l, 3); noise = _nth(l, 4);
+    in(i, k) = _nth(l, 5 + 10 * i + k);
+    dbT(i) = in(i, 0); dnT(i) = in(i, 1); dbF(i) = in(i, 2); dnF(i) = in(i, 3);
+    NT(i) = in(i, 6); plk(i) = in(i, 8); iextIn(i) = in(i, 9);
+
+    kk = ba.time;                       // runs since the start
+    sub0 = (kk % oversampling) == 0;    // the first run of a sample
+    ctlNow = sub0 & ctl;                // control() ran before this sample
+    firstRun = kk == 0;
+    steps = controlPeriod * oversampling;   // BowedString constructor: steps
+    pB = exp(-_TAU * ins.BRIDGEF / _FSI);
+    extN0 = int(0.007 * _FSI);          // fire(PLUCK): s.extN = .007 * s.fs | 0
+
+    // Values that control() sets on the string (tune: p, g; Violin.control: noise, gain), held to the next control.
+    lossP(i) = ba.sAndH(ctlNow, in(i, 4));
+    gLoss(i) = ba.sAndH(ctlNow, in(i, 5));
+    gain(i) = ba.sAndH(ctlNow, in(i, 7));
+    noiseL = ba.sAndH(ctlNow, noise);
+    ap(i) = -0.8 + 0.09 * i;            // Violin.control: tune(..., -.8 + .09 * i)
+
+    // BowedString.tune and .bow set an increment that incoming() and advance()
+    // add on every step. The first tune of the string sets the delays directly.
+    ramp(start, target, useStart) = (st ~ (_, _)) : (_, !)
+    with {
+      st(vp, ip) = base + inc, inc
+      with {
+        base = _ite(useStart, start, vp);
+        inc = _ite(ctlNow, (target - base) / steps, ip);
+      };
+    };
+    db(i) = ramp(dbF(i), dbT(i), firstRun);
+    dn(i) = ramp(dnF(i), dnT(i), firstRun);
+    vb(i) = ramp(0, vbT, 0);
+    N(i) = ramp(0, NT(i), 0);
+    bowing(i) = N(i) > 1e-7;            // advance: if (this.N > 1e-7)
+
+    // BowedString.rnd. String 0's state is the one of Violin.rnd: it comes in
+    // at the first run of each sample, after control() drew from it.
+    seed(i) = (\(sp).(nxt(base(sp)))) ~ _
+    with {
+      base(sp) = _ite(i == 0, _ite(sub0, seedIn, sp), _ite(firstRun, 48271 + i * 7919, sp));
+      nxt(s) = _ite(bowing(i), _xs(s), s);
+    };
+    // advance: this.nz += .35 * (this.rnd() - this.nz), while bowing
+    nz(i) = (\(p).(_ite(bowing(i), p + 0.35 * (_rnd(seed(i)) - p), p))) ~ _;
+    nzv(i) = nz(i) * noiseL;
+
+    // fire(PLUCK) then advance: a slow pull of 7 ms, then the release.
+    pluck(i) = (st ~ (_, _)) : (!, !, _, _)
+    with {
+      ev = sub0 & plk(i);
+      iext = ba.sAndH(ev, iextIn(i));
+      st(np, ep) = nN, eN, add, nN
+      with {
+        n0 = _ite(ev, extN0, np); e0 = _ite(ev, 0, ep);
+        on = n0 > 0;
+        nN = _ite(on, n0 - 1, n0);
+        add = _ite(on, e0 + iext, 0);
+        eN = _ite(on, _ite(nN == 0, 0, e0 + iext), e0);
+      };
+    };
+    extAdd(i) = pluck(i) : (_, !);
+    extN(i) = pluck(i) : (!, _);
+
+    // Third-order Lagrange fractional delay (tap) and the linear one (tapLin),
+    // on a line read inside the recursion: W holds the value written one step
+    // ago, so b[w - j] (written j steps ago) is W @ (j - 1). Written out rather
+    // than de.fdelaylti to keep the taps and the order of the products of tap().
+    // The mask is the original's (& MASK), and much cheaper than min and max.
+    tapL(W, d) = -f * q * r / 6 * rd(i - 2) + p * q * r / 2 * rd(i - 1) - p * f * r / 2 * rd(i) + p * f * q / 6 * rd(i + 1)
+    with {
+      i = int(d); f = d - i; p = f + 1; q = f - 1; r = f - 2;
+      rd(j) = W @ (j & (ins.SIZE - 1));
+    };
+    tapLin(W, d) = W @ ((i - 1) & (ins.SIZE - 1)) * (1 - f) + W @ (i & (ins.SIZE - 1)) * f
+    with { i = int(d); f = d - i; };
+
+    // The four strings, coupled at the bridge: incoming() on each, then advance(vBridge).
+    core = _named(40, step) ~ si.bus(40)
+    with {
+      step(w) = par(i, 4, next(i)), par(i, 4, f(i)), par(i, 4, slipping(i))
+      with {
+        S(i, k) = _nth(w, 10 * i + k);
+        lb(i) = S(i, 0); ln(i) = S(i, 1); x1(i) = S(i, 2); y1(i) = S(i, 3); y2(i) = S(i, 4);
+        stick(i) = 1 - S(i, 5);         // stored inverted: the state starts at 0, a string starts stuck
+        bri(i) = S(i, 6); nut(i) = S(i, 7); tbw(i) = S(i, 8); tnw(i) = S(i, 9);
+
+        f(i) = tapL(bri(i), db(i));     // incoming()
+        vBridge = 0.0021 * sum(i, 4, f(i)) + mob;   // render: vb
+
+        next(i) = junction(i) : (si.bus(10), !);
+        junction(i) = lbN, xN, xN, a, b, 1 - stickN, vN + u, vB + u, tN + torsionalAdmittance * u, tB + torsionalAdmittance * u,
+                      bowing(i) & stick(i) & _not(stuck)
+        with {
+          lbN = lb(i) + (1 - pB) * (f(i) - lb(i));
+          vB = vBridge - 0.9985 * lbN;
+          // Finger or nut: frequency-dependent damping, then an all-pass pair for string stiffness
+          xN = ln(i) + (1 - lossP(i)) * (tapL(nut(i), dn(i)) - ln(i));
+          a = ap(i) * xN + x1(i) - ap(i) * y1(i);
+          b = ap(i) * a + y1(i) - ap(i) * y2(i);
+          vN = 0 - gLoss(i) * b;
+          tB = _ite(bowing(i), -0.65 * tapLin(tbw(i), max(1, db(i) / torsionalSpeed)), 0);
+          tN = _ite(bowing(i), -0.8 * tapLin(tnw(i), max(1, dn(i) / torsionalSpeed)), 0);
+          // Bow-hair junction. e: bow speed minus the string surface speed that would exist without friction
+          e = vb(i) * (1 + 0.05 * nzv(i)) - (vB + vN + tB + tN);
+          Nf = max(0, N(i) * _ite(stick(i), 1, 1 + nzv(i)));
+          u0 = bowFriction(Nf, stick(i), e) : (_, !);
+          stuck = bowFriction(Nf, stick(i), e) : (!, _);
+          u = _ite(bowing(i), u0, 0) + extAdd(i);
+          stickN = _ite(bowing(i), stuck, 1);
+        };
+        // advance: if (this.stick && !stick) this.slipped = true
+        slipping(i) = junction(i) : (si.block(10), _);
+      };
+    };
+    coreF(i) = _outOf(core, 40 + i);
+    coreW(i, k) = _outOf(core, 10 * i + k);   // 6: the value written in bri, 7: in nut
+    // render: s.slipped is read and cleared once per sample, after the os steps
+    slipped(i) = (\(p).(_ite(sub0, 0, p) | _outOf(core, 44 + i))) ~ _;
+
+    // render: the weighted sum at the bridge and the fourth-order decimation filter
+    fsum = sum(i, 4, coreF(i) * gain(i)) + 1e-15;
+    aaw = _TAU * 0.39 / oversampling;
+    aa(Q) = fi.tf22t(b, 2 * b, b, -2 * c / a0, (1 - al) / a0)
+    with { c = cos(aaw); al = sin(aaw) / 2 / Q; a0 = 1 + al; b = (1 - c) / 2 / a0; };
+    x = fsum : aa(0.5412) : aa(1.3066);
+  };
+};
+
+//================================Body and Radiation======================================
+// What the strings set in motion: the body, the room.
+//========================================================================================
+
+//-----------------`(bw.)body`--------------------------
+// The body of an instrument: a bank of resonators, one per mode, some 200 of them, that the
+// force at the bridge excites, heard by two microphones to which each mode radiates with a
+// gain of its own. A path past the modes and a high-pass below the air mode complete it.
+//
+// Compiles with faust and faust-rs.
+//
+// #### Usage
+//
+// ```
+// body(ins, resonance, x) : _,_,_
+// ```
+//
+// Where:
+//
+// * `ins`: the instrument whose body it is, `violin`, `viola`, `cello`, `bass` or another (known at compile time)
+// * `resonance`: share of the modes against the direct path, 0 to 1 (0.85 for the instruments of this library)
+// * `x`: the signal at the bridge
+//
+// The outputs are the left and the right signal, then the speed at which the four lowest
+// modes move the bridge, that the complete instruments send back to the strings (cut it
+// with `!` to use the body as an effect).
+//
+// #### Example
+//
+// The body of a double bass on any signal:
+//
+// ```
+// bw = library("bowedstrings.lib");
+// process = bw.body(bw.bass, 0.85) : _,_,!;
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// body_test = bw.body(bw.violin, 0.85, os.impulse);
+// ```
+//------------------------------------------------------
+declare body license "MIT";
+body(ins, resonance, x) = m.left, m.right, m.mobility with { m = _modes(ins, resonance, x); };
+
+// The same with, when tel is not 0, the energy of the modes in twelve bands (a display), as Violin.telemetry adds it to t[22 + k]
+_bodyBands(ins, x, resonance, tel) = m.left, m.right, m.mobility, m.bands(tel) with { m = _modes(ins, resonance, x); };
+
+// class Body. Constructor: the resonators of the modes (<instrument>_tables.lib, made by the original's own code); left and right,
+// one output per microphone; mobility, the low-mode bridge mobility v (Body.run: the sum of the first four).
+_modes(ins, amount, x) = environment {
+  left = hp(lsum * amount + dry); right = hp(rsum * amount + dry); mobility = v;
+  bands(tel) = (tel, par(i, N, (y(i), y(i)'))) : ondemand(energies);
+  tb = ins.tables; N = tb.nModes;
+  d = x - x'';                                   // Body.run: d = x - x2
+  freq(i) = _nth(tb.modeFreq, i);
+  // y = b d + a1 y1 + a2 y2 with a1 = 2 + c1, a2 = -1 + e2: the small c1 and e2
+  // keep the poles where they are in single precision (a1 is close to 2)
+  resonator(i) = environment {
+    w = _TAU * freq(i) / ma.SR;
+    al = sin(w) / 2 / _nth(tb.modeQ, i);
+    a0 = 1 + al;
+    sw = sin(w / 2);
+    b = keep(i) * al / a0; a1 = 2 * cos(w) / a0; a2 = (al - 1) / a0;
+    c1 = (-4 * sw * sw - 2 * al) / a0; e2 = 2 * al / a0;
+  };
+  // Below 27.8 kHz the original list stops at 0.45 fs (the same random draws, a
+  // shorter list): the modes above are not excited (they would be unstable above
+  // the Nyquist frequency), and stay at 0.
+  keep(i) = freq(i) < ma.SR * 0.45;
+  y(i) = (step ~ (_, _)) : (_, !)
+  with {
+    r = resonator(i);
+    step(y1, y2) = r.b * d + (2 * y1 - y2) + (r.c1 * y1 + r.e2 * y2), y1;
+  };
+  lsum = sum(i, N, _nth(tb.modeGL, i) * y(i));
+  rsum = sum(i, N, _nth(tb.modeGR, i) * y(i));
+  v = sum(i, 4, y(i));
+  // Violin.telemetry: k = i < 4 ? i : min(11, 4 + log2(f / 600) * 2.1 | 0),
+  // c = a1 / (1 - a2), q = (y1 c - y2) / sqrt(max(.0004, 1 - c c)),
+  // t[22 + k] += .45 sqrt(y1 y1 + q q) |gl|
+  band(i) = _ite(i < 4, i, min(11, int(4 + log(freq(i) / ins.BANDF) / log(2) * 2.1)));
+  energy(i, y1, y2) = 0.45 * sqrt(y1 * y1 + q * q) * abs(_nth(tb.modeGL, i))
+  with {
+    c = r.a1 / (1 - r.a2); r = resonator(i);
+    q = (y1 * c - y2) / sqrt(max(0.0004, 1 - c * c));
+  };
+  energies = par(i, N, energy(i)) <: par(kb, 12, (par(i, N, *(band(i) == kb)) :> _));
+  k = 1 - exp(-_TAU * ins.DRYF / ma.SR);
+  dry = _lag(k, x) * 0.4 * (1 - amount);
+  // "Below the air mode the f-holes and the plates cancel": high-pass (330 Hz for the violin), transposed direct form II
+  hw = _TAU * ins.HPF / ma.SR; hal = sin(hw) / 1.9; ha0 = 1 + hal;
+  hb = (1 + cos(hw)) / 2 / ha0; h1 = 2 * cos(hw) / ha0; h2 = (hal - 1) / ha0;
+  hp = fi.tf22t(hb, -2 * hb, hb, 0 - h1, 0 - h2);
+};
+
+//-----------------`(bw.)evenness`----------------------
+// The gain that makes a note as loud as its neighbours. The modes of a body favour some notes
+// and starve others; players make up for a part of it. The gains were measured on the model
+// for each semitone, at seven rates; this function takes the nearest rate and goes linearly
+// from one semitone to the next.
+//
+// Compiles with faust and faust-rs.
+//
+// #### Usage
+//
+// ```
+// evenness(ins, note) : _
+// ```
+//
+// Where:
+//
+// * `ins`: the instrument, `violin`, `viola`, `cello`, `bass` or another (known at compile time)
+// * `note`: the pitch, a MIDI note with its fraction, from `ins.LOW` to 46 semitones above
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// evenness_test = bw.evenness(bw.violin, 62.5);
+// ```
+//------------------------------------------------------
+declare evenness license "MIT";
+evenness(ins, note) = even(i) + (even(i + 1) - even(i)) * (x - i)
+with {
+  x = _clamp(0, 45.99, note - ins.LOW); i = int(x);
+  tb = ins.tables;
+  rateRow = sum(j, 6, ma.SR > (_nth(tb.evenRates, j) + _nth(tb.evenRates, j + 1)) / 2);   // the nearest rate
+  even(j) = rdtable(tb.evenTable, int(rateRow * 47 + j));
+};
+
+//-----------------`(bw.)hall`--------------------------
+// A small hall: six early reflections, then a feedback delay network of eight lines with a
+// Householder matrix, two of them modulated. It gives the reverberation only, to add to the
+// direct sound; it decays by 60 dB in 2.1 s, sooner in the treble.
+//
+// Compiles with faust and faust-rs.
+//
+// #### Usage
+//
+// ```
+// _,_ : hall : _,_
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// hall_test = os.impulse <: bw.hall;
+// ```
+//------------------------------------------------------
+declare hall license "MIT";
+hall(l, r) = el + (o(0) - o(2) + o(4) - o(6)) * 0.8, er + (o(1) - o(3) + o(5) - o(7)) * 0.8
+with {
+  k = ma.SR / _opaque(48000);
+  // (delay at 48 kHz, gain left, gain right) of the six early reflections, flat
+  ER = (521, 0.5, 0, 877, 0, 0.46, 1307, 0.36, 0.1, 1733, 0.1, 0.34, 2311, 0.26, 0.08, 2903, 0.06, 0.25);
+  erLen(j) = int(_nth(ER, 3 * j) * k); erL(j) = _nth(ER, 3 * j + 1); erR(j) = _nth(ER, 3 * j + 2);
+  len(j) = int(_nth((1559, 1867, 2131, 2477, 2791, 3109, 3491, 3917), j) * k);
+  g(j) = pow(10, -3 * len(j) / ma.SR / 2.1);
+  m = (l + r) * 0.5;
+  pre = m - _lag(0.012, m);
+  tapE(j) = pre @ min(16383, erLen(j));
+  el = sum(j, 6, tapE(j) * erL(j));
+  er = sum(j, 6, tapE(j) * erR(j));
+  xin = pre @ 960;
+  lfo = (\(p).(_ite(p + dl > _TAU, p + dl - _TAU, p + dl))) ~ _ with { dl = _TAU * 0.37 / ma.SR; };
+  mod = 14 + 12 * sin(lfo);
+  // The network: W(j), the values written in the lines; inside the recursion
+  // they arrive one sample late, so a read q samples back is W @ (q - 1).
+  net = loop ~ si.bus(8) : (si.block(8), si.bus(8))
+  with {
+    loop = _named(8, lines);
+    lines(l) = par(j, 8, wN(j)), par(j, 8, oN(j))
+    with {
+      W(j) = _nth(l, j);
+      y(j) = _ite(j < 2, yMod, W(j) @ min(16000, len(j) - 1))
+      with {
+        yMod = W(j) : de.fdelay(16383, len(j) + _ite(j == 1, 28 - mod, mod) - 1);
+      };
+      oN(j) = _lag(0.52, y(j)) * g(j);
+      total = sum(j, 8, oN(j)) * 0.25;
+      wN(j) = xin * _ite(j % 2, -0.5, 0.5) + oN(j) - total;
+    };
+  };
+  o(j) = _outOf(net, j);
+};
+
+//-----------------`(bw.)softLimit`---------------------
+// A soft limiter without memory: nothing changes up to 0.7, then a hyperbolic tangent bends
+// the signal, which never exceeds 0.98.
+//
+// Compiles with faust and faust-rs.
+//
+// #### Usage
+//
+// ```
+// _ : softLimit : _
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// softLimit_test = bw.softLimit(2 * os.osc(440));
+// ```
+//------------------------------------------------------
+declare softLimit license "MIT";
+softLimit(x) = _limitWith(\(over, v).(ma.tanh(v)), x);
+
+_limitWith(th, x) = _ite(over, ma.signum(x) * (0.7 + 0.28 * th(over, (abs(x) - 0.7) / 0.28)), x) with { over = abs(x) >= 0.7; };
+// The one of the complete instruments: tanh only above the threshold, a select would compute it in every sample
+_limit(x) = _limitWith(\(over, v).((over, v) : ondemand(ma.tanh)), x);
+
+//================================Complete Instruments====================================
+// The instruments with their player. A player turns the gate into strokes, draws the bow from
+// one end to the other and changes its direction, slides between two notes, brings the
+// vibrato in, and is never exactly regular. All of them are *faust-rs only*.
+//========================================================================================
+
+//-----------------`(bw.)bowedInstrument`---------------
+// A bowed instrument and its player, monophonic, without user interface: four strings, body
+// and hall. A new note while the gate is held is slurred, with a short slide, on the same
+// string when the hand can reach it. *faust-rs only*.
+//
+// #### Usage
+//
+// ```
+// bowedInstrument(ins, key, gate, velocity, articulation, bowChange, pressure, bowSpeed, position, vibratoRate, vibratoDepth, resonance, noise, damping, reverb, volume) : _,_
+// ```
+//
+// Where:
+//
+// * `ins`: the instrument, `violin`, `viola`, `cello`, `bass` or another (known at compile time)
+// * `key`: the note, MIDI, from `ins.LOW` to `ins.HIGH`
+// * `gate`: 1 while the bow plays, 0 to lift it
+// * `velocity`: dynamic of the note, 0.1 to 1.5, 1 in ordinary playing; it can move during the note
+// * `articulation`: 0 bowed, 1 tremolo (11 strokes per second), 2 pizzicato
+// * `bowChange`: a rise from 0 starts a new stroke on the held note
+// * `pressure`: pressure of the bow between the least and the most the string takes, 0 to 1 (0.5)
+// * `bowSpeed`: speed of the bow, 0 to 1 (0.55), 1 for 0.85 m/s
+// * `position`: contact point, as a fraction of the sounding length, 0.02 to 0.25 (0.11)
+// * `vibratoRate`: rate of the vibrato in Hz, 0 to 10 (5.6)
+// * `vibratoDepth`: extent of the vibrato in cents, 0 to 100 (20)
+// * `resonance`: share of the modes of the body, 0 to 1 (0.85)
+// * `noise`: noise of the hair and of the fingers, 0 to 1 (0.25)
+// * `damping`: damping of the strings, 0 to 1 (0.3)
+// * `reverb`: amount of the hall, 0 to 0.3 (0)
+// * `volume`: 0 to 1 (0.75)
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// ba = library("basics.lib");
+// bowedInstrument_test = bw.bowedInstrument(bw.cello, 50, ba.time > 100, 1, 0, 0, 0.5, 0.55, 0.11, 5.6, 20, 0.85, 0.25, 0.3, 0.1, 0.75);
+// ```
+//------------------------------------------------------
+declare bowedInstrument license "MIT";
+bowedInstrument(ins, key, gate, velocity, articulation, bowChange, pressure, bowSpeed, position, vibratoRate, vibratoDepth, resonance, noise, damping, reverb, volume)
+  = _model(ins, _noPort, key, gate, velocity, articulation, bowChange,
+           (pressure, bowSpeed, position, vibratoRate, vibratoDepth, resonance, noise, damping, reverb, volume)).stereo;
+
+//-----------------`(bw.)bowedInstrument_ui`------------
+// `bowedInstrument` with its user interface: five note controls (`key`, `gate`, `velocity`,
+// `Articulation`, `bow change`) and ten knobs, those of the original page with their names,
+// ranges and defaults. *faust-rs only*.
+//
+// #### Usage
+//
+// ```
+// bowedInstrument_ui(ins) : _,_
+// ```
+//
+// Where:
+//
+// * `ins`: the instrument, `violin`, `viola`, `cello`, `bass` or another (known at compile time)
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// bowedInstrument_ui_test = bw.bowedInstrument_ui(bw.viola);
+// ```
+//------------------------------------------------------
+declare bowedInstrument_ui license "MIT";
+bowedInstrument_ui(ins) = _model_ui(ins, _noPort).stereo;
+
+//-----------------`(bw.)violin_ui`, `(bw.)viola_ui`, `(bw.)cello_ui`, `(bw.)bass_ui`-----------------
+// The four instruments, ready to play: `bowedInstrument_ui` of `violin`, `viola`, `cello` and
+// `bass`. Each is a complete program (`process = bw.violin_ui;`). *faust-rs only*.
+//
+// #### Usage
+//
+// ```
+// violin_ui : _,_
+// viola_ui : _,_
+// cello_ui : _,_
+// bass_ui : _,_
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// violin_ui_test = bw.violin_ui;
+// viola_ui_test = bw.viola_ui;
+// cello_ui_test = bw.cello_ui;
+// bass_ui_test = bw.bass_ui;
+// ```
+//------------------------------------------------------
+declare violin_ui license "MIT";
+violin_ui = bowedInstrument_ui(violin);
+declare viola_ui license "MIT";
+viola_ui = bowedInstrument_ui(viola);
+declare cello_ui license "MIT";
+cello_ui = bowedInstrument_ui(cello);
+declare bass_ui license "MIT";
+bass_ui = bowedInstrument_ui(bass);
+
+//-----------------`(bw.)bowedInstrumentHost_ui`--------
+// `bowedInstrument_ui` for a host program that plays scores and draws the instrument: a web
+// page, a plugin. It adds a port, made of numeric controls in the group `[9]Port`, through
+// which the host sends dated events and the gestures of a recorded player, and outputs for a
+// display. `web/cremona-engine.js` and `juce/Source/CremonaEngine.h`, in the repository of
+// this library, are two such hosts. *faust-rs only*.
+//
+// #### Usage
+//
+// ```
+// bowedInstrumentHost_ui(ins) : si.bus(122)
+// ```
+//
+// Where:
+//
+// * `ins`: the instrument, `violin`, `viola`, `cello`, `bass` or another (known at compile time)
+//
+// The controls of the port:
+//
+// * `ev<k> n`, `type`, `a`, `b`, `c`, `d`, `e`, `neg`: eight slots of events, `k` from 0 to 7, applied in
+//   this order in the sample where the counter `n` of the slot changes. The types are
+//     - 0, note: `a` MIDI note, `b` 0 for a new stroke, 1 for a slur, 2 for a rolled chord, `c` time of the
+//       attack or of the slide (s), `d` string or -1, `e` a second note on the next string or 0;
+//     - 1, lift: `a` release time (s); 2, dynamic: `a` level, `b` ramp (s);
+//     - 3, vibrato: `a` depth, `b` rate, both relative to the knobs;
+//     - 5, pluck: `a` MIDI note, `b` strength, `d` string or -1; 6, tremolo: `a` strokes per second;
+//     - 7, bow held by hand: `a` speed (m/s), `b` contact point, `c` pressure, `d` 1 or 0;
+//     - 8, finger: `a` MIDI note or 0 for the open string, `c` time of the slide (s);
+//     - 9, start of a score: `a` delay (s), `b` mean bow speed of the track, `c` its number of frames;
+//     - 4, end of the score
+//
+//   and `neg` is 1 when no score plays during this event
+// * `playing`: 1 while a score plays
+// * `tr<j> <c>`: the recorded player, 100 frames per second: column `c` of the frames `f` with `f % 8 == j`,
+//   that the host keeps around the frame being read
+// * `human`: share of the recorded gestures, 0 to 100 %
+// * `tel`: a counter; a change asks for the energy of the modes
+//
+// The outputs, in order from 0:
+//
+// * 0, 1: left and right
+// * 2 to 36, to read at the end of a block: the string that leads, the speed, the force, the contact point and the
+//   position of the bow, the gate, the hand, the level, the number of strokes, the contact of the hair; for each
+//   string its share of the bow, its pitch and its energy; 1 when the instrument is idle; the twelve bands of the modes
+// * 37: 1 when the strings ran in this sample
+// * 38 to 41: the frequency of each string
+// * 42 to 53: for each string, the delays on the side of the bridge and of the nut, in steps, then whether it slipped
+// * 54 to 117: the last eight values written in the line of each string on the side of the bridge (the latest first),
+//   then on the side of the nut
+// * 118 to 121, at the end of a block: the pressure, the speed the bow aims at (m/s), the extent of the
+//   vibrato and the vibrato (cents), on the string that leads
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// bowedInstrumentHost_ui_test = bw.bowedInstrumentHost_ui(bw.violin);
+// ```
+//------------------------------------------------------
+declare bowedInstrumentHost_ui license "MIT";
+bowedInstrumentHost_ui(ins) = _model_ui(ins, _hostPort).display;
+
+//---------------- Internal: controls ----------------
+// The ten knobs of the page (CONTROLS of the user interface script): same names, ranges, defaults and units.
+// setParams scales them by 0.01 except the vibrato rate and depth.
+// The note: the key and the gate of the page's keyboard (the range of noteOn), the dynamic level of a note-on
+// (1 for the computer keys, 0.35 + v / 127 * 1.1 for a MIDI velocity v; a change during a held note is the DYN of
+// the expression controller, ramp 30 ms), the articulation buttons, and the space bar (a new bow stroke on the held note).
+_model_ui(ins, port) = _model(ins, port,
+  hslider("h:Cremona/v:[0]Note/[0]key[midi:key]", ins.KEY, ins.LOW, ins.HIGH, 1),
+  button("h:Cremona/v:[0]Note/[1]gate"),
+  hslider("h:Cremona/v:[0]Note/[2]velocity", 1, 0.1, 1.5, 0.01),
+  nentry("h:Cremona/v:[0]Note/[3]Articulation[style:radio{'Bowed':0;'Tremolo':1;'Pizzicato':2}]", 0, 0, 2, 1),
+  button("h:Cremona/v:[0]Note/[4]bow change"),
+  (hslider("h:Cremona/v:[1]Bow/[0]Bow pressure[unit:%]", 50, 0, 100, 0.1) * 0.01,
+   hslider("h:Cremona/v:[1]Bow/[1]Bow velocity[unit:%]", 55, 0, 100, 0.1) * 0.01,
+   hslider("h:Cremona/v:[1]Bow/[2]Bow position[unit:%]", 11, 2, 25, 0.1) * 0.01,
+   hslider("h:Cremona/v:[2]Left hand/[0]Vibrato rate[unit:Hz]", 5.6, 0, 10, 0.01),
+   hslider("h:Cremona/v:[2]Left hand/[1]Vibrato depth[unit:ct]", 20, 0, 100, 0.1),
+   hslider("h:Cremona/v:[3]Instrument/[0]Resonance[unit:%]", 85, 0, 100, 0.1) * 0.01,
+   hslider("h:Cremona/v:[1]Bow/[3]Bow noise[unit:%]", 25, 0, 100, 0.1) * 0.01,
+   hslider("h:Cremona/v:[3]Instrument/[1]Damping[unit:%]", 30, 0, 100, 0.1) * 0.01,
+   hslider("h:Cremona/v:[3]Instrument/[2]Reverb[unit:%]", 0, 0, 30, 0.1) * 0.01,
+   hslider("h:Cremona/v:[3]Instrument/[3]Volume[unit:%]", 75, 0, 100, 0.1) * 0.01));
+
+//---------------- Internal: the port of a host ----------------
+// The page drives the model through Violin.fire, Violin.load and the gestures of a recorded player (the track):
+// ev<k> is Violin.fire(type, a, b, c, d, e); type 9 is Violin.load: fire(END), dyn = dynT, start = clock + a * fs,
+// even0 = b, c track frames; playing is Violin.time >= 0; a change of tel asks for Violin.telemetry; human is p[10],
+// taken at the first sample as the original does. An instrument without a host has none of these controls.
+_hostPort = environment {
+  event(k, j) = ba.take(j + 1, (
+    nentry("h:Cremona/v:[9]Port/ev%k n", 0, 0, 1e9, 1),
+    nentry("h:Cremona/v:[9]Port/ev%k type", 4, 0, 9, 1),
+    nentry("h:Cremona/v:[9]Port/ev%k a", 0, -1000, 1000, 0.0001),
+    nentry("h:Cremona/v:[9]Port/ev%k b", 0, -1000, 1000, 0.0001),
+    nentry("h:Cremona/v:[9]Port/ev%k c", 0, -1000, 1000, 0.0001),
+    nentry("h:Cremona/v:[9]Port/ev%k d", -1, -1, 3, 1),
+    nentry("h:Cremona/v:[9]Port/ev%k e", 0, 0, 127, 0.0001),
+    nentry("h:Cremona/v:[9]Port/ev%k neg", 1, 0, 1, 1)));
+  frame(j, c) = nentry("h:Cremona/v:[9]Port/tr%j %c", 0, -1000, 1000, 0.0001);
+  playing = nentry("h:Cremona/v:[9]Port/playing", 0, 0, 1, 1);
+  tel = nentry("h:Cremona/v:[9]Port/tel", 0, 0, 1e9, 1);
+  human = hslider("h:Cremona/v:[9]Port/human", 100, 0, 100, 0.1);
+};
+_noPort = environment { event(k, j) = ba.take(j + 1, (0, 4, 0, 0, 0, -1, 0, 1)); frame(j, c) = 0; playing = 0; tel = 0; human = 100; };
+
+//---------------- Internal: the model (classes BowedString and Violin) ----------------
+// Rates. The control logic runs every controlPeriod samples (Violin.control), the strings `oversampling` times per
+// sample (Violin.os): an ondemand with a count clock, whose body runs that many times per sample, sees the outer
+// sample rate and reads the same inputs on every run, and does not run at all while the original is idle
+// (Violin.render skips the strings, the body and the hall then).
+//
+// knobs: the ten knobs, in the order of setParams; key to rebow: the note controls, from which the player derives the
+// events that the page's keyboard handlers fire (noteOn, noteOff, the space bar); port: _noPort or _hostPort.
+_model(ins, port, keyUI, gateUI, velUI, articUI, rebowUI, knobs) = environment {
+  knob(i) = ba.take(i + 1, knobs);
+  portUI(k, j) = port.event(k, j);
+  ringUI(j, c) = port.frame(j, c);
+  telUI = port.tel; humanUI = port.human;
+  playing = port.playing > 0;            // Violin.time >= 0
+  neg = _not(playing);
+  OPEN(i) = _nth(ins.OPENS, i);          // the open strings
+  LOW = ins.LOW; HIGH = ins.HIGH;        // the range of the keyboard
+
+  // What the events change (fire()), of the violin, then of each string; then for
+  // each string plk, a pluck that the strings have not taken yet (at rest they run
+  // again only after the next control()), and iext, its strength (s.iext).
+  NEVK = 26 + 4 * 10;
+  NEV = NEVK + 4 * 2;
+  evState(at) = environment {
+    gate = at(0); lead = at(1); dir = at(2); strokes = at(3); soft = at(4); atk = at(5); rel = at(6);
+    dyn = at(7); dynT = at(8); dynI = at(9); vs = at(10); vr = at(11); trem = at(12); hand = at(13);
+    hv = at(14); hb = at(15); hp = at(16); idleHand = at(17); fe = at(18); ve = at(19); age = at(20);
+    knock = at(21); slide = at(22); start = at(23); even0 = at(24); nfr = at(25);
+    from(i) = str(i, 0); to(i) = str(i, 1); gl(i) = str(i, 2); gi(i) = str(i, 3); held(i) = str(i, 4);
+    want(i) = str(i, 5); acc(i) = str(i, 6); cat(i) = str(i, 7); sage(i) = str(i, 8); pluck(i) = str(i, 9);
+    str(i, k) = at(26 + 10 * i + k);
+    plk(i) = at(NEVK + i); iext(i) = at(NEVK + 4 + i);
+  };
+
+  // flip(): the direction of the bow after a change (no score playing: free, it
+  // also turns back near an end of the bow), and the softness of the new stroke
+  turned(free, bowPos, dir) = _ite(free & (bowPos > 0.85), -1, _ite(free & (bowPos < 0.15), 1, 0 - dir));
+  softness(attack) = _clamp(0, 1, (attack - 0.05) / 0.05);
+
+  // One event on that state. Inputs: the slot (F: fired; T, A..E: type and
+  // arguments; NEG: time < 0), what fire() only reads (the bow position, the sample
+  // count, the energy, wt and pitch of the strings), the state; output: the state.
+  NSLOT = 8; NREAD = 2 + 4 * 3;
+  fire = _named(NSLOT + NREAD + NEV, fireOn);
+  fireOn(l)
+    = gateN, leadN, dirN, strokesN, softN, atkN, relN, dynN, dynTN, dynIN, vsN, vrN, tremN,
+      handN, hvN, hbN, hpN, idleHandN, feN, veN, ageN, knockN, slideN, startN, even0N, nfrN,
+      par(i, 4, strN(i)), par(i, 4, plkN(i)), par(i, 4, iextN(i))
+  with {
+    F = _nth(l, 0); T = _nth(l, 1); A = _nth(l, 2); B = _nth(l, 3);
+    C = _nth(l, 4); D = _nth(l, 5); E = _nth(l, 6); NEG = _nth(l, 7);
+    bowPos = _nth(l, 8); clk = _nth(l, 9); en(i) = _nth(l, 10 + i); wt(i) = _nth(l, 14 + i); pit(i) = _nth(l, 18 + i);
+    s = evState(\(k).(_nth(l, NSLOT + NREAD + k)));
+
+    on(t) = (F > 0) & (T == t);
+    isNote = on(0); isLift = on(1); isDyn = on(2); isVib = on(3); isPluck = on(5);
+    isTrem = on(6); isHand = on(7); isFinger = on(8); isLoad = on(9);
+    // the last branch of fire(): END and any other type
+    isEnd = (F > 0) & _not((T == 0) | (T == 1) | (T == 2) | (T == 3) | (T == 5) | (T == 6) | (T == 7) | (T == 8) | (T == 9));
+    endLike = isEnd | isLoad;           // load() fires END first
+
+    // chooseString: keep a slurred melody on one string when the hand can reach it
+    autoString(n) = (n >= OPEN(1)) + (n >= OPEN(2)) + (n >= OPEN(3));
+    choose(m, sl) = _ite(keep, s.lead, autoString(m))
+    with {
+      up = m - _stringAt(s.lead, OPEN);
+      keep = (sl > 0) & (up >= 0) & (up < 13) & (abs(m - _stringAt(s.lead, s.to)) < 6) & _not((up > 6) & (s.lead < 3));
+    };
+    // NOTE: a midi (LOW..HIGH), b mode (0 new bow, 1 slur, 2 chord roll), c time, d string, e second note on d + 1
+    am = _clamp(LOW, HIGH, A);
+    slurN = (B > 0) & (s.gate > 0);
+    siN = _ite(D >= 0, int(D), choose(am, slurN));
+    onN(i) = (i == siN) | ((E > 0) & (i == siN + 1));
+    // PLUCK: a midi, b strength, d string
+    siP = _ite(D >= 0, int(D), autoString(A));
+    // FINGER: a midi (0: open string), c glide time
+    aF = _clamp(LOW, HIGH, A);
+    siF = _ite(A != 0, choose(aF, 1), s.lead);
+    moveF = siF != s.lead;
+
+    // finger(s, m, glide) on the strings that the event fingers
+    fing(i) = (isNote & onN(i)) | (isPluck & (siP == i)) | (isFinger & (siF == i));
+    mF(i) = _ite(isNote, _ite(i == siN, am, E), _ite(isPluck, A, _ite(A != 0, aF, OPEN(i))));
+    glideF(i) = _ite(isNote, _ite(slurN & (s.want(i) > 0), C, 0.012), _ite(isPluck, 0.008, C));
+    quiet(i) = (en(i) < 1e-5) & (wt(i) < 0.01);
+    knockOn = _anyString(\(i).(fing(i) & (mF(i) != OPEN(i))));
+    knockN = _ite(knockOn, max(s.knock, 0.012), s.knock);
+    slideOn(i) = fing(i) & _not(quiet(i)) & (glideF(i) > 0.02);
+    slideV(i) = min(0.004, 0.0011 * abs(mF(i) - pit(i)) * (4 - i) / 4 / max(0.03, glideF(i)) * 0.1);
+    // the strings are fingered in their order: the last one sets the slide
+    slideN = _ite(slideOn(3), slideV(3), _ite(slideOn(2), slideV(2), _ite(slideOn(1), slideV(1), _ite(slideOn(0), slideV(0), s.slide))));
+
+    // flip(attack), after a NOTE that is not slurred
+    flipN = isNote & _not(slurN);
+    attackN = max(0.004, _ite(s.gate > 0, C * 0.5, C));
+    dirN = _ite(flipN, turned(NEG > 0, bowPos, s.dir), s.dir);
+    strokesN = s.strokes + flipN;
+    softN = _ite(flipN, softness(attackN), s.soft);
+    atkN = _ite(flipN, attackN, s.atk);
+
+    handStart = isHand & (D != 0) & (s.hand == 0);
+    gateN = _ite(isNote, 1, _ite(isLift | isPluck | endLike | (isHand & (D == 0)), 0, s.gate));
+    leadN = _ite(isNote, _ite((E > 0) & (B != 0), min(3, siN + 1), siN), _ite(isPluck, siP, _ite(isFinger, siF, s.lead)));
+    relN = _ite(isLift, max(0.01, A), _ite(isPluck, 0.02, _ite(isHand & (D == 0), 0.07, _ite(endLike, 0.09, s.rel))));
+    dynN = _ite(isLoad, 1, s.dyn);
+    dynTN = _ite(isDyn, A, _ite(endLike, 1, s.dynT));
+    dynIN = _ite(isDyn, (A - s.dyn) * controlPeriod / ma.SR / max(0.004, B), _ite(endLike, (1 - s.dyn) * 0.002, s.dynI));
+    vsN = _ite(isVib, A, _ite(endLike, 1, s.vs));
+    vrN = _ite(isVib, _ite(B != 0, B, 1), _ite(endLike, 1, s.vr));
+    tremN = _ite(isTrem, A, _ite(endLike, 0, s.trem));
+    handN = _ite(isHand, D, s.hand); hvN = _ite(isHand, A, s.hv); hbN = _ite(isHand, B, s.hb); hpN = _ite(isHand, C, s.hp);
+    idleHandN = _ite(isHand, 0, s.idleHand);
+    feN = _ite(handStart, 0, s.fe);
+    veN = _ite(isNote, s.ve * _ite(slurN, 0.7, 0.3), _ite(isPluck, s.ve * 0.3, s.ve));
+    ageN = _ite(isNote, _ite(slurN, 0.08, 0), _ite(isPluck, 0, _ite(isFinger, 0.05, s.age)));
+    startN = _ite(isLoad, clk + A * ma.SR, s.start);
+    even0N = _ite(isLoad, B, s.even0);
+    nfrN = _ite(isLoad, C, s.nfr);
+
+    strN(i) = fromN, toN, glN, giN, heldN, wantN, accN, catN, sageN, pluckN
+    with {
+      f = fing(i);
+      fromN = _ite(f, _ite(quiet(i), mF(i), pit(i)), s.from(i));
+      toN = _ite(f, mF(i), s.to(i));
+      glN = _ite(f, _ite(quiet(i), 1, 0), s.gl(i));
+      giN = _ite(f, controlPeriod / ma.SR / max(0.008, glideF(i)), s.gi(i));
+      heldN = _ite(f, 1, _ite((isNote & (B != 2)) | (isFinger & moveF), 0, s.held(i)));
+      wantN = _ite(isNote, onN(i), _ite(isPluck, 0,
+              _ite(isFinger, _ite((s.hand != 0) & (i == siF), 1, _ite(moveF, 0, s.want(i))),
+              _ite(handStart & (i == s.lead), 1, s.want(i)))));
+      newS = isNote & onN(i) & (s.want(i) == 0);     // if (!was) { s.acc = s.cat = 1; s.age = 0; s.pluck = 0; }
+      bowS = newS | (flipN & (wantN > 0));              // and flip(): if (s.want) { s.acc = s.cat = 1; s.age = 0; }
+      hs = handStart & (i == s.lead);                // fire(HAND): s.acc = 0; s.cat = 0
+      accN = _ite(bowS, 1, _ite(hs, 0, s.acc(i)));
+      catN = _ite(bowS, 1, _ite(hs, 0, s.cat(i)));
+      sageN = _ite(bowS, 0, s.sage(i));
+      pluckN = _ite(newS, 0, _ite(plucked(i), 1, s.pluck(i)));
+    };
+    plucked(i) = isPluck & (siP == i);
+    plkN(i) = _ite(plucked(i), 1, s.plk(i));
+    iextN(i) = _ite(plucked(i), 1.25 * B / int(0.007 * _FSI), s.iext(i));
+  };
+
+  // The events of a sample, in order: each stage applies the event of its slot.
+  // Inputs: the K slots, what fire() reads, the state.
+  fireAll = seq(k, _SLOTS, stage(k)) : (si.block(NSLOT * _SLOTS + NREAD), si.bus(NEV))
+  with {
+    stage(k) = si.bus(NSLOT * _SLOTS + NREAD + NEV)
+      <: (si.bus(NSLOT * _SLOTS + NREAD), si.block(NEV)),
+         ((si.bus(NSLOT * _SLOTS) <: par(m, NSLOT, ba.selector(NSLOT * k + m, NSLOT * _SLOTS))), si.bus(NREAD + NEV) : fire);
+  };
+
+  //---------------- Violin.control ----------------
+  // control(), which Violin.render runs every CTL samples: the step calls it in an
+  // ondemand on tick. Inputs: the random state, the bow position, the level, the
+  // human amount and Violin.time, for each string its wave f and the steps left of
+  // its pluck, and the state after the events of the sample. Outputs: ctlOut, in
+  // the order of its last definition, ctlVals.
+  ctlOut(at) = environment {
+    knob(i) = at(i);
+    dir = at(10); soft = at(11); atk = at(12); strokes = at(13); v2 = at(14); fe = at(15); dyn = at(16);
+    idleHand = at(17); swc = at(18); sws = at(19); ve = at(20); age = at(21); bowPos = at(22); lastN = at(23);
+    lastBeta = at(24); crG = at(25); seed = at(26); idle = at(27); noise = at(28);
+    pressure = at(29); speed = at(30); depth = at(31); vib = at(32);   // for the display
+    f0(i) = str(i, 0); wt(i) = str(i, 1); pitch(i) = str(i, 2); energy(i) = str(i, 3); cat(i) = str(i, 4);
+    acc(i) = str(i, 5); sage(i) = str(i, 6); rest(i) = str(i, 7); gl(i) = str(i, 8);
+    db(i) = str(i, 9); dn(i) = str(i, 10); lp(i) = str(i, 11); g(i) = str(i, 12); N(i) = str(i, 13); gain(i) = str(i, 14);
+    str(i, k) = at(33 + 15 * i + k);
+  };
+  violinControl = _named(5 + 4 * 2 + NEV, controlOn);
+  controlOn(l) = ctlVals
+  with {
+    seed = _nth(l, 0); bowPos = _nth(l, 1); level = _nth(l, 2); hum = _nth(l, 3); now = _nth(l, 4);
+    sf(i) = _nth(l, 5 + i); sext(i) = _nth(l, 9 + i);
+    e = evState(\(k).(_nth(l, 13 + k)));
+
+    //---------------- Violin.control ----------------
+    pC(i) = _lagFrom(knob(i), min(1, _H / 0.02), knob(i));
+    // Human variation: slow random walks d1..d4, the sway of the violin, a faster one d5
+    kw = _H * 9; A = sqrt(6 / kw); k5 = _H * 60;
+    s1 = _xs(seed); s2 = _xs(s1); s3 = _xs(s2); s4 = _xs(s3); s5 = _xs(s4); s6 = _xs(s5);
+    d1C = _lag(kw, _rnd(s1) * A);
+    d2C = _lag(kw, _rnd(s2) * A);
+    d3C = _lag(kw, _rnd(s3) * A);
+    d4C = _lag(kw, _rnd(s4) * A);
+    swayC = _lag(_H * 2, _rnd(s5) * sqrt(3 / _H));
+    swaySC = _lag(_H * 3, swayC);
+    swcC = cos(0.24 * swaySC); swsC = sin(0.24 * swaySC);
+    d5C = _lag(k5, _rnd(s6) * sqrt(6 / k5));
+    dynC = _ite(abs(e.dynT - e.dyn) <= abs(e.dynI), e.dynT, e.dyn + e.dynI);
+    // tremolo strokes, and a bow change at either end of the bow when no score plays
+    tremOn = (e.gate > 0) & (e.trem > 0);
+    tremTC = (\(r).(_ite(tremOn, _ite(r - _H <= 0, (1 + 0.09 * d1C) / e.trem, r - _H), r))) ~ _;   // time to the next stroke
+    tremFire = tremOn & (tremTC' - _H <= 0);
+    autoFire = (e.gate > 0) & neg & (e.trem == 0) & (((bowPos > 0.97) & (e.dir > 0)) | ((bowPos < 0.03) & (e.dir < 0)));
+    ctlFlip = tremFire | autoFire;
+    ctlAttack = _ite(tremFire, 0.012, 0.03);
+    dirC = _ite(ctlFlip, turned(neg, bowPos, e.dir), e.dir);
+    softC = _ite(ctlFlip, softness(ctlAttack), e.soft);
+    atkC = _ite(ctlFlip, ctlAttack, e.atk);
+    strokesC = e.strokes + ctlFlip;
+    flipped(i) = ctlFlip & (e.want(i) > 0);
+    accF(i) = _ite(flipped(i), 1, e.acc(i));
+    catF(i) = _ite(flipped(i), 1, e.cat(i));
+    sageF(i) = _ite(flipped(i), 0, e.sage(i));
+    // Vibrato: late onset, uneven rate and depth, centre slightly below the note
+    handOn = e.hand != 0;
+    ageC = e.age + _H;
+    veC = e.ve + _H / 0.34 * (_ite(((e.gate > 0) | handOn) & (ageC > 0.1), 1, 0) - e.ve);
+    vpC = (\(vp).(_ite(vp1 > _TAU, vp1 - _TAU, vp1) with { vp1 = vp + _TAU * pC(3) * e.vr * (1 + 0.035 * d3C) * _H; })) ~ _;
+    wave = (sin(vpC) - 0.2 + 0.08 * sin(2 * vpC)) * veC * e.vs * (1 + 0.1 * d4C);
+    cents = wave * pC(4) + 1.6 * d3C;
+    // Gestures of a human player: they replace the synthetic vibrato and shape the bow
+    tr = playing & (e.nfr > 0);
+    human = _ite(tr, hum, 0);
+    q = _clamp(1, e.nfr - 4, now * 100);
+    fi = int(q); ff = q - fi;
+    T(fr, c) = ba.selectn(8, fr % 8, par(j, 8, ringUI(j, c)));   // tr[fr * TRACK + c]
+    mix(o) = T(fi, o) + (T(fi + 1, o) - T(fi, o)) * ff;
+    ta = T(fi - 1, 1); tb_ = T(fi, 1); tc = T(fi + 1, 1); td = T(fi + 2, 1);
+    own = min(1, abs(pC(3) - 5.6));   // another vibrato rate keeps the measured extent
+    tp = _ite(abs(T(fi + 1, 0) - T(fi, 0)) > 0.8, _ite(ff < 0.5, T(fi, 0), T(fi + 1, 0)), mix(0));  // a finger change stays a step
+    tv = tb_ + 0.5 * ff * (tc - ta + ff * (2 * ta - 5 * tb_ + 4 * tc - td + ff * (3 * (tb_ - tc) + td - ta)));
+    swayL = _ite(tr, cents + human * ((tv + own * (mix(2) * min(1, pC(3)) * sin(vpC) - tv)) * pC(4) / 20 - cents), cents);
+    flow = _ite(tr, dynC * (e.even0 + human * (mix(3) - e.even0)), dynC);
+    contact = _ite(tr, 1 + human * (mix(4) - 1), 1);
+    force = _ite(tr, human * mix(5), 0);
+    // Bow arm. The speed passes through zero at each bow change while the hair keeps contact.
+    vmaxB = 0.85 * pow(max(0, pC(1)), 1.4) * flow * (1 + 0.09 * d1C + 0.04 * d5C);
+    // by hand (fire(HAND)): the bow follows the mouse
+    idleHandC = _ite(handOn, e.idleHand + _H, e.idleHand);
+    vh = _ite(idleHandC > 0.06, 0, _clamp(-1.6, 1.6, e.hv));
+    kh = min(1, _H / 0.009);
+    vmaxH = max(0.03, abs(v2C));
+    ampH(amp) = amp + min(1, _H / _ite(vmaxH > amp, 0.008, 0.09)) * (vmaxH - amp);
+    feH = e.fe + min(1, _H / 0.012) * (1 - e.fe);
+    // or as the player of the scores and of the keys
+    onB = e.gate > 0;
+    kv = min(1, _H / (_ite(onB, atkC, e.rel) * 0.5));
+    feB = e.fe + min(1, _H / _ite(onB, atkC * 0.3, e.rel)) * (onB - e.fe);
+    ampB(amp) = amp + min(1, _H / 0.02) * (vmaxB - amp);
+    on = handOn | onB;
+    k12 = _ite(handOn, kh, kv);
+    v1C = _lag(k12, _ite(handOn, vh, _ite(onB, dirC * vmaxB, 0)));
+    v2C = _lag(k12, v1C);
+    feC = _ite(handOn, feH, feB);
+    ampC = (\(amp).(_ite(handOn, ampH(amp), ampB(amp)))) ~ _;
+    press = _ite(handOn, e.hp, pC(0) + 0.16 * (flow - 1) + force);
+    place = _ite(handOn, e.hb, pC(2) * contact);
+    // Corner rounding (Cremer)
+    crT = pow(10, _clamp(-10, 8, 22 * (press - 0.5) - 7 * log(max(0.02, place) / 0.11)) / 20);
+    crGC = _lagFrom(1, min(1, _H / 0.015), crT);
+    bowPosC = _clamp(0.01, 0.99, bowPos + v2C * _H / _ite(handOn, 0.65, 1.7));
+    dm = pC(7);
+    pr = _clamp(0, 1, press);
+    evened(ptc, amount) = 1 + amount * (evenness(ins, ptc) - 1);   // Violin.evened
+
+    // The strings in control()
+    glN(i) = min(1, e.gl(i) + e.gi(i));
+    pitchG(i) = e.from(i) + (e.to(i) - e.from(i)) * glN(i) * glN(i) * (3 - 2 * glN(i));
+    // the recorded finger: the pitch centre of the track, or an offset when it is small
+    pitchN(i) = _ite(tr & (e.held(i) > 0) & ((e.lead == i) | (e.want(i) > 0)),
+                    _ite(tp > 12, pitchG(i) + human * (_clamp(pLo(i), pHi(i), tp) - pitchG(i)),
+                        _ite(e.to(i) != OPEN(i), pitchG(i) + human * tp, pitchG(i))),
+                    pitchG(i));
+    pLo(i) = _ite(glN(i) < 1, min(e.from(i), e.to(i)) - 0.6, e.to(i) - 0.6);
+    pHi(i) = _ite(glN(i) < 1, max(e.from(i), e.to(i)) + 0.6, e.to(i) + 0.6);
+    isOpen(i) = e.to(i) == OPEN(i);
+    still(i) = (isOpen(i) & _ite(tr, tp <= 12, pC(4) * e.vs < 1)) | (e.held(i) == 0);   // no finger to shake
+    vib(i) = _ite(still(i), 0, swayL);
+    sf0(i) = _hz(pitchN(i) + (vib(i) + _ite((e.held(i) > 0) & _not(tr), 1.2 * d3C, 0) + 9 * accF(i)) / 100);
+    wtC(i) = _lag(min(1, _H / 0.007), _ite((e.want(i) > 0) & (on | (feC > 0.02)), 1, 0));
+    sageC(i) = sageF(i) + _H;
+    accC(i) = accF(i) * (1 - min(1, _H / (0.035 * ins.CATCH)));
+    catC(i) = _ite(sageC(i) > 0.06 * ins.CATCH, catF(i) * (1 - _H / (0.05 * ins.CATCH)), catF(i));
+    calm(i) = 1 - 0.8 * accC(i);
+    betaT(i) = _ite(e.pluck(i) > 0, 0.23, _ite((b0 > 0.07) & _not(handOn), b0 + (0.07 - b0) * catC(i), b0))
+    with { b0 = _clamp(0.02, 0.25, place * (1 + (0.09 * d4C + 0.02 * d5C) * calm(i))); };
+    betaC(i) = _lagFrom(0.11, min(1, _H / 0.004), betaT(i));
+    // Pressure selects a point between the Schelleng minimum and maximum bow force
+    NC(i) = _ite(n < 1e-6, 0, n)
+    with {
+      hi = _forceMax(betaC(i)); lo = _forceMin(betaC(i));
+      n = wtC(i) * lo * pow(hi / lo, pr) * (ampC * (1 - softC) + softC * min(ampC, abs(v2C) + 0.15 * ampC) + 0.004)
+          / ((staticFriction - dynamicFriction) * betaC(i)) * feC
+          * max(0.4, 1 + 0.8 * accC(i) + 0.13 * d2C * calm(i) + 0.07 * d5C * calm(i) + 0.08 * wave);
+    };
+    lastNC = _stringAt(e.lead, NC);
+    lastBetaC = _stringAt(e.lead, betaC);
+    // Display: what the player makes of the knobs. The extent of the vibrato, in cents: the synthetic
+    // one, or the measured one as swayL scales it; then the vibrato itself, on the string that leads
+    depthL = (1 - human) * veC * e.vs * (1 + 0.1 * d4C) * pC(4) + human * extent * pC(4) / 20;
+    extent = _ite(tr, mix(2) * (1 - own + own * min(1, pC(3))), 0);
+    depthC = _ite(_stringAt(e.lead, still), 0, depthL);
+    vibC = _stringAt(e.lead, vib);
+    // Ringing time: open strings ring long, a held finger absorbs more, a finger that leaves absorbs most
+    T60(i) = _ringTime(ins, _ite(isOpen(i), _nth(ins.RING, 0), _ite(e.held(i) > 0, _nth(ins.RING, 1), _nth(ins.RING, 2))), dm, sf0(i));
+    tune(i) = _tune(ins, i, sf0(i), betaC(i), T60(i), _lossCutoff(ins, i, dm));
+    gainC(i) = 0.2 * pow(betaC(i) / 0.1, 0.5) * _ite(e.pluck(i) > 0, 1.5, 1) * evened(pitchN(i), pC(5));
+    energyC(i) = _lag(min(1, _H / 0.03), sf(i) * sf(i));
+    // a string that nobody plays goes back to its open pitch
+    rest(i) = (e.want(i) == 0) & (e.held(i) == 0) & (energyC(i) < 2e-5) & _not(isOpen(i));
+    // a pluck fired in this sample counts at once (fire(PLUCK) sets s.extN before control())
+    plucking = _anyString(\(i).((sext(i) > 0) | (e.plk(i) > 0)));
+    idleC = _not(on) & (level < 2e-6) & _not(plucking);
+
+    ctlVals = par(i, 10, pC(i)), dirC, softC, atkC, strokesC, v2C, feC, dynC, idleHandC, swcC, swsC, veC, ageC,
+              bowPosC, lastNC, lastBetaC, crGC, s6, idleC, 0.5 * pC(6),
+              pr, ampC, depthC, vibC,
+              par(i, 4, (sf0(i), wtC(i), pitchN(i), energyC(i), catC(i), accC(i), sageC(i), rest(i), glN(i),
+                         tune(i), NC(i), gainC(i)));
+  };
+
+  //---------------- Violin ----------------
+  // The Violin object, once per sample: the events of the sample (fire), control()
+  // every CTL samples, then the strings, the body and the hall (render).
+  // What goes from one sample to the next here: the state of the events, and what
+  // the step computes from the outputs of the blocks. The rest lives in the blocks.
+  // Keep it so: with a recursion of its own in the step, a value that reads a block
+  // (cr, thud, band) makes faust-rs emit that block, the strings included, once more.
+  NS = NEV + 6 + 12 + 4 * 5;
+  stState(at) = environment {
+    bowPos = at(NEV); level = at(NEV + 1); seed = at(NEV + 2); bodyV = at(NEV + 3);
+    cr = at(NEV + 4); thud = at(NEV + 5); band(kb) = at(NEV + 6 + kb);
+    pitch(i) = str(i, 0); wt(i) = str(i, 1); energy(i) = str(i, 2); f(i) = str(i, 3); ext(i) = str(i, 4);
+    str(i, k) = at(NEV + 18 + 5 * i + k);
+  };
+  // its first values, in the order of evState and stState
+  INIT = (_, from(2), from(-1), _, _, from(0.04), from(0.08),        // gate lead dir strokes soft atk rel
+          from(1), from(1), _, from(1), from(1), _,                  // dyn dynT dynI vs vr trem
+          _, _, from(0.11), from(0.5), _,                            // hand hv hb hp idleHand
+          _, _, _, _, _, _, from(1), _,                              // fe ve age knock slide start even0 nfr
+          par(i, 4, (from(OPEN(i)), from(OPEN(i)), from(1), from(1), _, _, _, _, _, _)),   // from to gl gi held want acc cat sage pluck
+          par(i, 8, _),                                              // plk iext
+          from(0.3), _, from(48271), _, _, _, par(kb, 12, _),        // bowPos level seed bodyV cr thud band
+          par(i, 4, (from(OPEN(i)), _, _, _, _)))                    // pitch wt energy f ext
+  with { from(v) = select2(_first, _, v); };   // the other state variables start at 0, as every recursion does
+
+  // stereo: left and right. display: then the values for a display (the end of a block gives the state
+  // that Violin.telemetry reads) and, for each sample, the strings for the stroboscope (bowedInstrumentHost_ui lists them).
+  NWEB = 35 + 1 + 4 * 4 + 2 * 4 * _LINES + 4;
+  display = (INIT : step) ~ si.bus(NS) : (si.block(NS), si.bus(2 + NWEB));
+  stereo = display : (_, _, si.block(NWEB));
+
+  step = _named(NS, stepOn);
+  stepOn(l)
+    = // next state, in the order of evState and stState
+      e.gate, e.lead, atTick(c.dir, e.dir), strokesN, atTick(c.soft, e.soft), atTick(c.atk, e.atk), e.rel,
+      atTick(c.dyn, e.dyn), e.dynT, e.dynI, e.vs, e.vr, e.trem,
+      e.hand, e.hv, e.hb, e.hp, atTick(c.idleHand, e.idleHand),
+      feN, atTick(c.ve, e.ve), atTick(c.age, e.age), knockN, slideN, e.start, e.even0, e.nfr,
+      par(i, 4, (atRest(i, OPEN(i), e.from(i)), atRest(i, OPEN(i), e.to(i)), atTick(_ite(c.rest(i), 1, c.gl(i)), e.gl(i)), e.gi(i),
+                 e.held(i), e.want(i), atTick(c.acc(i), e.acc(i)), atTick(c.cat(i), e.cat(i)), atTick(c.sage(i), e.sage(i)),
+                 atRest(i, 0, e.pluck(i)))),
+      par(i, 4, _ite(run, 0, e.plk(i))), par(i, 4, e.iext(i)),
+      c.bowPos, levelN, seedN, bodyOut(2), cr, thud, par(kb, 12, band(kb)),
+      par(i, 4, (c.pitch(i), c.wt(i), c.energy(i), _ite(run, strOut(2 + i), s.f(i)), _ite(run, strOut(6 + i), s.ext(i)))),
+      // the outputs
+      _ite(run, _limit(l1 * vol), 0), _ite(run, _limit(r1 * vol), 0),
+      // display: the state that Violin.telemetry reads, at the end of a block
+      e.lead, c.v2, c.lastN, c.lastBeta, c.bowPos, e.gate, e.hand, levelN, strokesN, feN,
+      par(i, 4, c.wt(i)), par(i, 4, c.pitch(i)), par(i, 4, c.energy(i)), c.idle, par(kb, 12, band(kb)),
+      // and for each sample: did the strings run, f0, db, dn, slipped, the lines
+      run, par(i, 4, c.f0(i)), par(k, 12 + 2 * 4 * _LINES, strOut(10 + k)),
+      // and what the player makes of the knobs, at the end of a block too
+      c.pressure, c.speed, c.depth, c.vib
+  with {
+    s = stState(_nth(l));                           // the state at the start of the sample
+    e = evState(evOut);                            // after its events
+    c = ctlOut(_outOf((_tick, ctlIn) : ondemand(violinControl)));   // what the last control() set
+    // what the events and control() both write; a string that nobody plays goes back to its open pitch
+    atTick(new, old) = _ite(_tick, new, old);
+    atRest(i, new, old) = atTick(_ite(c.rest(i), new, old), old);
+    strokesN = atTick(c.strokes, e.strokes); feN = atTick(c.fe, e.fe);
+
+    //---------------- Events: the note controls (the page's keyboard handlers) ----------------
+    m = keyUI;
+    pizz = articUI == 2;
+    onE = (gateUI > 0) & (gateUI' == 0);
+    offE = (gateUI == 0) & (gateUI' > 0);
+    kchg = (gateUI > 0) & (gateUI' > 0) & (keyUI != keyUI');
+    play = onE | kchg;                                   // noteOn
+    rebow = (rebowUI > 0) & (rebowUI' == 0) & (gateUI > 0) & _not(play);   // the space bar
+    // noteOn: fire DYN(velocity, .02), TREM, NOTE(m, prev ? 1 : 0, prev ? glide : .04); pizzicato: PLUCK only
+    noteEv = (play & _not(pizz)) | rebow;
+    noteB = kchg & _not(rebow);
+    noteC = _ite(kchg & _not(rebow), 0.025 + 0.004 * abs(keyUI - keyUI'), 0.04);
+    pluckEv = play & pizz;
+    dynEv = (play & _not(pizz)) | ((gateUI > 0) & (gateUI' > 0) & (velUI != velUI') & _not(play));
+    tremEv = (play & _not(pizz)) | (articUI != articUI');
+    liftEv = offE & _not(pizz);                           // noteOff: fire LIFT(.07)
+    // the three events of a key, in the first three slots
+    kbd(0) = dynEv, 2, velUI, _ite(play, 0.02, 0.03), 0, -1, 0, neg;
+    kbd(1) = tremEv, 6, (articUI == 1) * 11, 0, 0, -1, 0, neg;
+    kbd(2) = noteEv | pluckEv | liftEv, _ite(noteEv, 0, _ite(pluckEv, 5, 1)), _ite(liftEv, 0.07, m),
+             _ite(noteEv, noteB, velUI), noteC, -1, 0, neg;
+    // then the K slots of the host port; a key takes the first three
+    slotV(k, j) = _ite((k < 3) & kfire, _nth(kbd(min(k, 2)), j), portV)
+    with {
+      kfire = _nth(kbd(min(k, 2)), 0) > 0;
+      n = portUI(k, 0);
+      portV = _ite(j == 0, n != n', portUI(k, max(1, j)));
+    };
+    fired(k) = ((k < 3) & (_nth(kbd(min(k, 2)), 0) > 0)) | (portUI(k, 0) != portUI(k, 0)');
+    slot(k) = fired(k), par(j, 7, slotV(k, j + 1));
+    anyFire = sum(k, _SLOTS, fired(k)) > 0;
+
+    //---------------- Violin.fire on the events of the sample ----------------
+    evIn = par(k, _SLOTS, slot(k)), s.bowPos, ba.time, par(i, 4, s.energy(i)), par(i, 4, s.wt(i)), par(i, 4, s.pitch(i)),
+           par(k, NEV, _nth(l, k));
+    evOut(k) = _ite(anyFire, _outOf((anyFire, evIn) : ondemand(fireAll), k), _nth(l, k));
+
+    //---------------- Violin.control ----------------
+    ctlIn = s.seed, s.bowPos, s.level, hum, now, par(i, 4, s.f(i)), par(i, 4, s.ext(i)), par(k, NEV, evOut(k));
+    hum = ba.sAndH(_first, humanUI) * 0.01;   // p[10]: setParams(p, true) only
+    // Violin.time while a score plays; the exact quotient: q = 120.5 must not read as 120.49999
+    now = max(0, (ba.time - e.start) / _opaque(ma.SR));
+
+    //---------------- Violin.render ----------------
+    run = _not(c.idle);
+    strOut = _outOf((_ite(run, oversampling, 0), _tick, 0.0022 * s.bodyV, seedC, c.v2, c.noise,
+                    par(i, 4, (c.db(i), c.dn(i), ba.sAndH(_first, c.db(i)), ba.sAndH(_first, c.dn(i)),
+                               c.lp(i), c.g(i), c.N(i), c.gain(i), e.plk(i), e.iext(i)))) : ondemand(_strings(ins)));
+    bridge = strOut(0);
+    // the random state: control() draws, then string 0, then the sliding finger
+    seedC = atTick(c.seed, s.seed);
+    seedS = _ite(run, strOut(1), seedC);
+    sK = _xs(seedS); qn = _rnd(sK);
+    seedN = _ite(knocking, sK, seedS);
+    // corner rounding: this.cr += this.crK * (x - this.cr); x = this.cr + (x - this.cr) * this.crG
+    cr = _ite(run, s.cr + (1 - exp(-_TAU * ins.CORNERF / ma.SR)) * (bridge - s.cr), s.cr);
+    xr = cr + (bridge - cr) * c.crG;
+    // the knock of a finger on the fingerboard and the noise of a sliding finger
+    knocking = run & (e.knock + e.slide > 1e-5);
+    thud = _ite(knocking, s.thud + 0.12 * (qn - s.thud), s.thud);
+    knockN = _ite(knocking, e.knock * exp(-1 / (0.0022 * ma.SR)), e.knock);
+    slideN = _ite(knocking, e.slide * exp(-1 / (0.05 * ma.SR)), e.slide);
+    xk = _ite(knocking, xr + (thud * 2.5 * e.knock + (qn - thud) * e.slide) * c.knob(6) * 4, xr);
+    // body, then the player turns the violin a little in front of the microphones
+    bodyOut = _outOf((run, xk * (1 + 0.35 * c.knob(5)), c.knob(5), telReq) : ondemand(_bodyBands(ins)));
+    l0 = bodyOut(0) * c.swc - bodyOut(1) * c.sws;
+    r0 = bodyOut(1) * c.swc + bodyOut(0) * c.sws;
+    // Violin.telemetry: t[22 + k] *= .55, then the energy of the modes unless idle
+    telReq = telUI != telUI';
+    band(kb) = _ite(telReq, s.band(kb) * 0.55 + _ite(run, bodyOut(3 + kb), 0), s.band(kb));
+    reverb = c.knob(8); wet = reverb > 1e-4;
+    hallOut = _outOf((run & wet, l0, r0) : ondemand(hall));
+    l1 = _ite(wet, l0 + hallOut(0) * reverb * 1.6, l0);
+    r1 = _ite(wet, r0 + hallOut(1) * reverb * 1.6, r0);
+    levelN = _ite(run, _ite(abs(l1) > s.level, abs(l1), s.level * 0.9997), s.level);
+    vol = c.knob(9) * c.knob(9) * 2;
+  };
+};
+
+//======================================Stage=============================================
+// Several players in one room. Not in the original, which has one player. Compiles with faust
+// and faust-rs.
+//
+// The places, from left to right, for two microphones 17 cm apart, which hear the players of
+// one side sooner:
+//
+// ```
+//              2       3              13.5 degrees to each side
+//          1               4          39 degrees
+//                 L R
+// ```
+//========================================================================================
+
+//-----------------`(bw.)stagePosition`-----------------
+// Puts a stereo source at an angle in front of two microphones 17 cm apart: a difference of
+// level (`sp.constantPowerPan`: 7.7 dB at 39 degrees, 2.4 dB at 13.5) and a difference of time
+// (0.31 and 0.12 ms). Both channels go through it: each keeps something of its own image around the place.
+//
+// #### Usage
+//
+// ```
+// _,_ : stagePosition(angle) : _,_
+// ```
+//
+// Where:
+//
+// * `angle`: the angle in degrees, negative to the left, -78 to 78
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// stagePosition_test = os.osc(440), os.osc(440) : bw.stagePosition(-39);
+// ```
+//------------------------------------------------------
+declare stagePosition license "MIT";
+stagePosition(angle) = sp.constantPowerPan(0.5 + angle / 156) : late(1), late(-1)
+with { late(side) = de.fdelay3(256, 2 + max(0, side * _SPACING * sin(angle * ma.PI / 180) / _C * ma.SR)); };   // the far microphone; 2 samples for the interpolation
+
+_SPACING = 0.17; _C = 343;                  // between the microphones, m; speed of sound, m/s
+_LEVEL = 0.7;                               // a player at any place has the power it has with this gain on both channels: the sum of the four stays under full scale
+_angle(place) = ba.selectn(4, place, -39, -13.5, 13.5, 39);
+
+//-----------------`(bw.)stageRoom`---------------------
+// The room around the players: the first reflections of each place, on the side walls, behind
+// the players and behind the listener (13 m wide, 18 m deep), and a reverberation common to
+// all (`re.zita_rev1_stereo`, 1.5 s). It gives the room only, without the direct sound.
+//
+// #### Usage
+//
+// ```
+// si.bus(4) : stageRoom : _,_
+// ```
+//
+// The inputs are what is played at each of the four places, from left to right.
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// stageRoom_test = os.impulse, 0, 0, 0 : bw.stageRoom;
+// ```
+//------------------------------------------------------
+declare stageRoom license "MIT";
+stageRoom = si.bus(4) <: (par(k, 4, reflections(k)) :> *(EARLY), *(EARLY)), common :> _, _
+with {
+  // The room, seen from the listener in m: x to the right, y towards the players. The images of a place in the walls give the reflections.
+  WIDTH = 13; REAR = 7; BACK = 11;             // between the side walls; from the listener to the wall behind the players, and to the one behind him
+  WALL = 0.8;                                  // what a wall sends back, and above 5 kHz less
+  HALL = 2.8; EARLY = 1.15;                    // at 100 %, as much room as direct sound
+  far(k) = ba.take(k + 1, (3.2, 4.1, 4.1, 3.2));   // the two in the middle sit further back
+  X(k) = far(k) * sin(_angle(k) * ma.PI / 180); Y(k) = far(k) * cos(_angle(k) * ma.PI / 180);
+  reflections(k) = fi.lowpass(1, 5000) <: image(1, 0 - WIDTH - X(k), Y(k)), image(1, WIDTH - X(k), Y(k)), image(1, X(k), 2 * REAR - Y(k)),
+    image(2, 0 - WIDTH - X(k), 2 * REAR - Y(k)), image(2, WIDTH - X(k), 2 * REAR - Y(k)), image(2, 0 - WIDTH - X(k), 0 - 2 * BACK - Y(k)), image(2, WIDTH - X(k), 0 - 2 * BACK - Y(k)) :> _, _
+  with {
+    image(n, x, y) = *(pow(WALL, n) * far(k) / d) <: ear(-1), ear(1)   // n walls on the way
+    with {
+      d = sqrt(x * x + y * y); side = x / d;
+      ear(e) = de.delay(32768, int(((d - far(k)) / _C + max(0, 0 - e * side) * _SPACING / _C) * ma.SR + 0.5)) * sqrt(0.5 * (1 + 0.95 * e * side));
+    };
+  };
+  // Each place enters the reverberation with more on its side; a small hall: 1.5 s, more in the bass
+  common = (par(k, 4, _ <: *(cos(turn(k))), *(sin(turn(k)))) :> _, _) : re.zita_rev1_stereo(35, 250, 4500, 1.8, 1.5, 192000) : par(i, 2, *(HALL))
+  with { turn(k) = (0.5 + _angle(k) / 156) * ma.PI / 2; };
+};
+
+//-----------------`(bw.)quartetStage`------------------
+// The players of an ensemble at their places, and the room around them. A player without a
+// place goes through unchanged, bit for bit, and has no room; a player who changes place, or
+// loses it, moves in 50 ms.
+//
+// #### Usage
+//
+// ```
+// si.bus(4) : quartetStage(space, seats) : _,_
+// ```
+//
+// Where:
+//
+// * `space`: how much of the room is heard, 0 (none) to 1 (as much as the direct sound); the players step
+//   back a little as it rises
+// * `seats`: the list of the places of the players, one per player: 0 for none, or 1 to 4 from left to right.
+//   Its length gives the number N of players (known at compile time), and the function has 2N inputs, two per player
+//
+// #### Example
+//
+// A violin and a cello, facing each other:
+//
+// ```
+// bw = library("bowedstrings.lib");
+// process = vgroup("violin", bw.violin_ui), vgroup("cello", bw.cello_ui) : bw.quartetStage(0.5, (1, 4));
+// ```
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// quartetStage_test = os.osc(440), os.osc(440), os.osc(220), os.osc(220) : bw.quartetStage(0.5, (1, 4));
+// ```
+//------------------------------------------------------
+declare quartetStage license "MIT";
+quartetStage(space, seats) = par(p, PLAYERS, player(_nth(seats, p) : int)) :> _, _, (si.bus(4) : room) :> _, _
+with {
+  PLAYERS = outputs(seats);
+  // The player on the two channels, then what it sends to the room from each of the four places
+  player(seat, l, r) = (l, r, (l, r : placed) : mix), par(k, 4, (l + r) / 2 * (seat == k + 1 : ba.ramp(int(0.05 * ma.SR))))
+  with {
+    on = seat > 0 : ba.ramp(int(0.05 * ma.SR));             // exactly 0 or 1 but for 50 ms
+    a = _angle(max(0, ba.sAndH(seat > 0, seat) - 1)) : si.smooth(ba.tau2pole(0.015));   // who leaves keeps the last place while it fades
+    placed = stagePosition(a) : par(i, 2, *(2 * _LEVEL * nearer));   // the pan gives cos / sqrt(2) and sin / sqrt(2)
+    mix(dl, dr, pl, pr) = dl + on * (pl - dl), dr + on * (pr - dr);
+  };
+  room = stageRoom : *(amount), *(amount);
+  nearer = 1 - 0.3 * si.smoo(space);   // the players step back in a larger room, by 3 dB at 100 %
+  amount = _LEVEL * si.smoo(space) * (someone : ba.ramp(int(0.05 * ma.SR)));   // exactly 0 without a quartet
+  someone = par(p, PLAYERS, _nth(seats, p) > 0) :> _ > 0;
+};
+
+//-----------------`(bw.)quartetStage_ui`---------------
+// `quartetStage` with its user interface: `space`, in %, and one number `seat<p>` per player,
+// `p` from 0, 0 for no place.
+//
+// #### Usage
+//
+// ```
+// si.bus(4) : quartetStage_ui(N) : _,_
+// ```
+//
+// Where:
+//
+// * `N`: number of players (known at compile time); the function has 2N inputs, two per player
+//
+// #### Test
+// ```
+// bw = library("bowedstrings.lib");
+// os = library("oscillators.lib");
+// quartetStage_ui_test = os.osc(440), os.osc(440), os.osc(220), os.osc(220) : bw.quartetStage_ui(2);
+// ```
+//------------------------------------------------------
+declare quartetStage_ui license "MIT";
+quartetStage_ui(N) = quartetStage(hslider("space[unit:%]", 50, 0, 100, 1) * 0.01, par(p, N, nentry("seat%p", 0, 0, 4, 1)));

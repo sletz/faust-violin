@@ -34,7 +34,9 @@ Faust port in its AudioWorklet in place of the JavaScript model. The page and
 the plugin have a tab for each of the instruments made from the same model: the
 violin, a **viola**, a **cello** and a **double bass**.
 
-- `dsp/bowed.dsp` — the model: the ten knobs of the page under the same names,
+- `dsp/bowedstrings.lib` — the model, a Faust library documented as the standard
+  ones ([its documentation](docs/bowedstrings.md)): the instruments with their player,
+  and their parts, for other programs; the ten knobs of the page under the same names,
   ranges, defaults and units, and the note controls of its keyboard (`key`,
   `gate`, `velocity`, `Articulation`, `bow change`);
 - `dsp/violin.dsp`, `viola.dsp`, `cello.dsp`, `bass.dsp` — the instruments, one line each:
@@ -77,6 +79,8 @@ a C++17 compiler.
 
 ```sh
 make help          # the list of targets
+make check-lib     # the library: documentation, Usage, Example and Test of every public function (part of check)
+make lib-doc       # docs/bowedstrings.md and tests/bowedstrings_tests.dsp, from the library
 make check         # compile with faust-rs, the knobs against the page, tables and presets up to date
 make parity        # the port vs the original model, 66 cases per instrument (about 1.5 min each)
 make check-robust  # the port as a Faust program: extremes, jumps, reinit, long, sr, precision (several minutes)
@@ -119,9 +123,37 @@ off is `LIFT(70 ms)`; with Pizzicato a gate on or a key change is
 `PLUCK(key, velocity)`. A velocity change during a held note is the page's
 MIDI expression controller, `DYN(velocity, 30 ms)`.
 
+## The library
+
+`dsp/bowedstrings.lib` (prefix `bw`) can be used by any Faust program, with `-I dsp`
+or a copy of the `.lib` files of `dsp/`:
+
+```faust
+bw = library("bowedstrings.lib");
+// a cello string, bowed by signals, through the body of a double bass
+process = bw.bowedString(bw.cello, 3, 0.3, 220, 0.11, 0.3, bw.bowForce(0.5, 0.11, 0.3))
+        : bw.body(bw.bass, 0.85) : _,_,!;
+```
+
+| | Functions |
+| --- | --- |
+| Instruments, ready to play | `violin_ui`, `viola_ui`, `cello_ui`, `bass_ui` |
+| The same with other constants, or without user interface | `bowedInstrument_ui(ins)`, `bowedInstrument(ins, key, gate, ...)` |
+| For a host that plays scores | `bowedInstrumentHost_ui(ins)` |
+| Bow and strings | `bowFriction`, `bowForce`, `bowedString` |
+| Body and room | `body`, `evenness`, `hall`, `softLimit` |
+| Several players | `stagePosition`, `stageRoom`, `quartetStage`, `quartetStage_ui` |
+
+The strings and the player need faust-rs; the friction, the body, the hall and the
+stage compile with the C++ `faust` too. Each public function has its documentation in
+the library, in the format of the
+[Faust libraries](https://faustlibraries.grame.fr/contributing/): description, Usage,
+parameters, Test. `make check-lib` compiles all of it and runs the tests, `make lib-doc`
+makes [docs/bowedstrings.md](docs/bowedstrings.md) and `tests/bowedstrings_tests.dsp` from it.
+
 ## Port
 
-Each block of `dsp/bowed.dsp` names the method of `reference/index.html`
+Each block of `dsp/bowedstrings.lib` names the method of `reference/index.html`
 it follows. The structure:
 
 - **Rates.** `Violin.render` runs `control()` every 16 samples, then the
@@ -138,10 +170,10 @@ it follows. The structure:
   while the reverb knob is at 0, as in the original.
 - **State.** What only `control()` writes (the smoothed knobs, the random
   walks, the bow's speed, the vibrato's phase) lives in its block, as small
-  recursions that advance once per run (`lag`, `lagFrom`) and whose outputs
+  recursions that advance once per run (`_lag`, `_lagFrom`) and whose outputs
   hold in between. What the events write too, and what the step computes from
   the outputs of the blocks, goes round the outer recursion. The blocks take
-  their inputs as one list (`named`), and a record gives its fields their
+  their inputs as one list (`_named`), and a record gives its fields their
   names (`evState`, `ctlOut`, `stState`): `e.gate`, `c.wt(i)`, `s.bowPos`.
 - **Strings.** The delay lines are the values written by the recursion, read
   one step late (`W @ (j - 1)` for a value written `j` steps ago); the
@@ -168,11 +200,12 @@ The original has only the violin. The others are its violin with other
 constants, and nothing else: `dsp/cello.dsp` is
 
 ```faust
-process = component("bowed.dsp")[ins = library("cello.lib");];
+bw = library("bowedstrings.lib");
+process = bw.cello_ui;
 ```
 
-`dsp/bowed.dsp` has the algorithm, once, and reads what depends on the
-instrument in `ins`: some fifteen constants (`dsp/violin.lib`, `viola.lib`,
+`dsp/bowedstrings.lib` has the algorithm, once, and reads what depends on the
+instrument in its parameter `ins`: some fifteen constants (`dsp/violin.lib`, `viola.lib`,
 `cello.lib`, `bass.lib`) and the table of the body modes. The C++ that
 faust-rs makes of the violin did not change, but for the names in its
 metadata, when its constants moved there.

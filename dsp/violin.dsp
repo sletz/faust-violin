@@ -3,5 +3,6 @@ declare description "Faust port of Cremona (georgi/violin), a physically modelle
 declare author "Faust port of georgi/violin (reference/index.html)";
 declare version "0.1";
 declare options "[midi:on]";
-// The original's instrument: dsp/bowed.dsp has the model and its controls; the key goes from G3 (55) to E7 (100).
-process = component("bowed.dsp")[ins = library("violin.lib");];
+// The original's instrument: dsp/bowedstrings.lib has the model and its controls; the key goes from G3 (55) to E7 (100).
+bw = library("bowedstrings.lib");
+process = bw.violin_ui;

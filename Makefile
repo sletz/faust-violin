@@ -6,16 +6,18 @@ PYTHON ?= python3
 NODE ?= node
 PORT ?= 8090
 
-# dsp/<name>.dsp, dsp/<name>_web.dsp, dsp/<name>.lib and dsp/<name>_tables.lib (scripts/family.mjs)
+# The library of the model is dsp/bowedstrings.lib. Each instrument has dsp/<name>.dsp, dsp/<name>_web.dsp, dsp/<name>.lib and dsp/<name>_tables.lib (scripts/family.mjs)
 INSTRUMENTS = violin viola cello bass
 
-.PHONY: help check parity tables presets takes web web-check stage-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
+.PHONY: help check check-lib lib-doc parity tables presets takes web web-check stage-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
 	@printf '%s\n' \
 	  'Cremona — Faust port of georgi/violin, a physically modelled solo violin, and its family' \
 	  '' \
-	  '  make check        Compile dsp/ with faust-rs, compare the knobs with the page, tables, presets and web page up to date' \
+	  '  make check        Compile dsp/ with faust-rs, compare the knobs with the page, tables, presets and web page up to date, and check-lib' \
+	  '  make check-lib    The library dsp/bowedstrings.lib: every public function documented, its Usage, Example and Test compiled and run' \
+	  '  make lib-doc      Rewrite docs/bowedstrings.md and tests/bowedstrings_tests.dsp from the documentation of the library' \
 	  '  make parity       Faust (faustprobe, double) vs the original model run in Node, 66 cases per instrument within -60 dB' \
 	  '  make check-robust check-extremes, check-jumps, check-reinit, check-long, check-sr and check-precision (faustcheck, faustcheck.json)' \
 	  '  make check-extremes  controls at their bounds, all and one by one, 44.1 and 192 kHz' \
@@ -53,6 +55,13 @@ check:
 	"$(NODE)" scripts/gen_tables.mjs --check
 	"$(NODE)" scripts/gen_presets.mjs --check
 	"$(NODE)" scripts/gen_web.mjs --check
+	$(MAKE) check-lib
+
+check-lib:
+	FAUSTRS="$(FAUSTRS)" FAUSTPROBE="$(FAUSTPROBE)" FAUST="$(FAUST)" $(PYTHON) scripts/check_lib.py
+
+lib-doc:
+	FAUSTRS="$(FAUSTRS)" FAUSTPROBE="$(FAUSTPROBE)" FAUST="$(FAUST)" $(PYTHON) scripts/check_lib.py --write
 
 parity:
 	mkdir -p test-results
@@ -80,11 +89,11 @@ take-%:
 web: $(INSTRUMENTS:%=web/dsp/%.wasm) web/dsp/stage.wasm
 	"$(NODE)" scripts/gen_web.mjs
 
-web/dsp/%.wasm: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowed.dsp
+web/dsp/%.wasm: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowedstrings.lib
 	mkdir -p web/dsp
 	"$(FAUSTRS)" -lang wasm -double --timeout 0 $< -o $@
 
-web/dsp/stage.wasm: dsp/stage.dsp
+web/dsp/stage.wasm: dsp/stage.dsp dsp/bowedstrings.lib
 	mkdir -p web/dsp
 	"$(FAUSTRS)" -lang wasm -double --timeout 0 $< -o $@
 
@@ -108,11 +117,11 @@ JUCE_DSP = $(INSTRUMENTS:%=generated/juce/%_dsp.h) generated/juce/stage_dsp.h
 
 juce-export: $(JUCE_DSP) generated/juce/index.html
 
-generated/juce/%_dsp.h: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowed.dsp juce/arch/faust-class.cpp
+generated/juce/%_dsp.h: dsp/%_web.dsp dsp/%.lib dsp/%_tables.lib dsp/bowedstrings.lib juce/arch/faust-class.cpp
 	mkdir -p generated/juce
 	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn $*_dsp $< -o $@
 
-generated/juce/stage_dsp.h: dsp/stage.dsp juce/arch/faust-class.cpp
+generated/juce/stage_dsp.h: dsp/stage.dsp dsp/bowedstrings.lib juce/arch/faust-class.cpp
 	mkdir -p generated/juce
 	"$(FAUSTRS)" -lang cpp -double -i --timeout 0 -A "$(FAUST_ARCH_DIR)" -I "$(FAUST_INC_DIR)" -a juce/arch/faust-class.cpp -cn stage_dsp $< -o $@
 

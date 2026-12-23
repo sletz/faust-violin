@@ -237,7 +237,7 @@ public:
     int overflow = 0;    // samples whose events did not all fit in the slots
 
 private:
-    static constexpr int K = 8, HIST = 8;   // event slots and string steps per sample of dsp/bowed.dsp
+    static constexpr int K = 8, HIST = 8;   // event slots and string steps per sample of dsp/bowedstrings.lib
     // Outputs of dsp/violin_web.dsp
     enum Out { O_LEAD = 2, O_V2, O_LASTN, O_LASTBETA, O_BOWPOS, O_GATE, O_HAND, O_LEVEL, O_STROKES, O_FE, O_WT = 12, O_PITCH = 16,
                O_ENERGY = 20, O_IDLE = 24, O_BANDS = 25, O_RUN = 37, O_F0 = 38, O_DB = 42, O_DN = 46, O_SLIPPED = 50, O_BRI = 54,

@@ -1,7 +1,7 @@
 # Agent instructions for faust-violin
 
 This repository ports Cremona (georgi/violin), a physically modelled solo
-violin, to Faust: `dsp/bowed.dsp` is the model, `dsp/violin.dsp` the product, and `web/` the original's
+violin, to Faust: `dsp/bowedstrings.lib` is the model, a library, `dsp/violin.dsp` the product, and `web/` the original's
 page with the port in its AudioWorklet (`dsp/violin_web.dsp`, the same
 program with `web = 1`, compiled to WebAssembly). `dsp/viola.dsp`,
 `dsp/cello.dsp` and `dsp/bass.dsp` are the same model with other constants, in tabs of the page and
@@ -18,6 +18,8 @@ validation and its known differences with the original.
 
 ```bash
 make check        # compile dsp/ with faust-rs (double and single), the 10 knobs vs the page, tables and presets up to date
+make check-lib    # the library: every public function documented, its Usage, Example and Test compiled and run (part of check)
+make lib-doc      # docs/bowedstrings.md and tests/bowedstrings_tests.dsp, from the documentation of the library
 make parity       # dsp/ (faustprobe, double) vs the original model in Node, 66 cases per instrument within -60 dB
 make check-robust # faustcheck 0.4 or later (python3 -m pip install faustcheck): extremes, jumps, reinit, long, sr, precision
 make takes URMP=DIR  # rewrite scripts/page/takes.json, the gestures of two quartets, from the URMP recordings
@@ -90,8 +92,8 @@ with `-ffp-contract=off`. The notes of the host in
    (the increments, the values set by `tune()`) is latched inside it.
 7. **What runs at a tick is computed at a tick.** `control()` is
    `violinControl`, a function with all its inputs, in an `ondemand` on
-   `tick`: never compute per-tick values in the step and keep them with
-   `select2(tick, ...)` (WebAssembly evaluates both branches), and do not pass
+   `_tick`: never compute per-tick values in the step and keep them with
+   `select2(_tick, ...)` (WebAssembly evaluates both branches), and do not pass
    expressions into an `ondemand` expecting them to be computed inside it
    (faust-rs computes a shared one in every sample).
 8. **Delay lines are read with a mask** (`W @ (j & (SIZE - 1))`, `SIZE` a
@@ -100,19 +102,19 @@ with `-ffp-contract=off`. The notes of the host in
    variable that starts at 0 is `_`; only the others go through `from(v)`.
 
 9. **Where the state lives.** What only `control()` writes stays inside
-   `violinControl`, with `lag`, `lagFrom` or a small recursion. What the
+   `violinControl`, with `_lag`, `_lagFrom` or a small recursion. What the
    events write too goes round the outer recursion. So does what the step
    computes from the output of a block (`cr`, `thud`, `band`): in a recursion
    of its own, it makes faust-rs emit the block once more, and the web build
    was 2.5 times slower. Time a change of this kind, the samples do not show it.
-10. **Fields have names.** A block is `named(n, f)`, its list is read through
+10. **Fields have names.** A block is `_named(n, f)`, its list is read through
    a record (`evState`, `ctlOut`, `stState`). The order of the outputs of
    `fire`, `violinControl` and `step`, of `INIT` and of the record must agree;
-   `dsp/violin_web.dsp` lists the outputs that the page's engine reads.
+   the documentation of `bowedInstrumentHost_ui` lists the outputs that the page's engine reads.
 
-11. **One model, several instruments.** `dsp/bowed.dsp` has no constant of
-   the violin: what depends on the instrument is read in `ins`, given by
-   `component("bowed.dsp")[ins = library("cello.lib");]`. An instrument other than the
+11. **One model, several instruments.** `dsp/bowedstrings.lib` has no constant of
+   the violin: what depends on the instrument is read in `ins`, the
+   first parameter of its functions (`bw.cello`). An instrument other than the
    violin has no original: its reference is the original's text with the
    constants of `dsp/<instrument>.lib` and the body of `scripts/family.mjs`.
    After a change of either, run `make tables` and the checks. Compare the C++
@@ -134,7 +136,7 @@ with `-ffp-contract=off`. The notes of the host in
    `scripts/family.mjs` keep the voices together and in tune, the solos keep
    the original's gestures note for note; a change there is measured in cents,
    note by note. The places in the stereo image and the gain of the sum are in
-   `dsp/stage.dsp`, with the room around them (`space`), for both; the order
+   `dsp/stage.dsp` (`quartetStage` of the library), with the room around them (`space`), for both; the order
    of `parts` in `QUARTETS` is that of the seats, from left to right. Its
    inputs follow `everyone` in the page and the engines of the plugin. Without
    a seat it must stay the identity, bit for bit (`make stage-check`). The
@@ -150,6 +152,15 @@ with `-ffp-contract=off`. The notes of the host in
    the smallest change, so the takes are tuned as the page decodes them:
    after a change of `scripts/page/takes.js`, of the model's constants or of
    the encoding, make them again and measure the notes in cents.
+14. **The model is a library**, `dsp/bowedstrings.lib` (prefix `bw`), and follows the
+   conventions of the Faust libraries: a public function has a documentation
+   block (description, `#### Usage`, `Where:`, `#### Test`) and a license line,
+   an internal one starts with `_`; the core has no user interface, its `_ui`
+   variant has it. Say *faust-rs only* in the block of a function that uses `ondemand`:
+   the others must compile with `faust` too. After a change of the library, `make lib-doc`,
+   and raise its `declare version`. A change that should not move the sound is
+   checked on the C++ of `dsp/*.dsp` before and after, which must be the same
+   but for the metadata.
 
 ## Git
 

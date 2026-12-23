@@ -21,7 +21,7 @@ import { FaustWasmDsp } from "./faust-wasm-dsp.js";
 export const TAU = 2 * Math.PI, CTL = 16, SIZE = 8192, MASK = SIZE - 1, SHAPE = 48, TRACK = 6, STRIDE = 7;
 export const TEL = { f0: 0, time: 1, lead: 2, v: 3, force: 4, beta: 5, bow: 6, gate: 7, level: 8, count: 9, weight: 10, pitch: 14, energy: 18, modes: 22, player: 34, shape: 40, size: 40 + 4 * SHAPE };
 export const EV = { NOTE: 0, LIFT: 1, DYN: 2, VIB: 3, END: 4, PLUCK: 5, TREM: 6, HAND: 7, FINGER: 8, LOAD: 9 };
-const K = 8, HIST = 8;   // event slots and string steps per sample of dsp/bowed.dsp
+const K = 8, HIST = 8;   // event slots and string steps per sample of dsp/bowedstrings.lib
 const KNOBS = ["Bow/Bow_pressure", "Bow/Bow_velocity", "Bow/Bow_position", "Left_hand/Vibrato_rate", "Left_hand/Vibrato_depth",
   "Instrument/Resonance", "Bow/Bow_noise", "Instrument/Damping", "Instrument/Reverb", "Instrument/Volume", "Port/human"];
 // Outputs of dsp/violin_web.dsp
