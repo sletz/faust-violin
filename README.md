@@ -157,6 +157,9 @@ the library, in the format of the
 [Faust libraries](https://faustlibraries.grame.fr/contributing/): description, Usage,
 parameters, Test. `make check-lib` compiles all of it and runs the tests, `make lib-doc`
 makes [docs/bowedstrings.md](docs/bowedstrings.md) and `tests/bowedstrings_tests.dsp` from it.
+Two diagrams open it: [the physical model](docs/bowedstrings.md#structure-of-the-physical-model),
+with the parameters of each stage, and [the library](docs/bowedstrings.md#structure-of-the-library),
+its functions and its files.
 
 ## Port
 

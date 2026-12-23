@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 850" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">The functions and the files of bowedstrings.lib</title>
+  <desc id="desc">Programs call the complete instruments, violin_ui to bass_ui, bowedInstrumentHost_ui or bowedInstrument, which are one model made of four blocks: the events, the player, the strings, the body and the room. bowForce, evenness, bowedString, bowFriction, body, hall and softLimit give its parts alone. quartetStage seats several players. The constants of an instrument, in violin.lib and its tables, are the first parameter of the functions.</desc>
+  <style>
+    text { fill: #24292f; font-size: 13px }
+    .bt { font-size: 16px; font-weight: bold }
+    .t { font-size: 14.5px; font-weight: bold }
+    .rate { fill: #57606a; font-style: italic }
+    .l { fill: #57606a; font-size: 12px }
+    .k, .i, .f { font-family: Menlo, Consolas, monospace; font-size: 11.5px }
+    .k { fill: #b0440a; font-weight: bold }
+    .i { fill: #0b57b0 }
+    .f { fill: #57606a }
+    .band { stroke: none }
+    .b1 { fill: #fdf0e2 } .b2 { fill: #e6eff9 } .b3 { fill: #e9f4e6 } .b4 { fill: #f0ebf7 }
+    .box { fill: #ffffff; stroke: #6e7781; stroke-width: 1.2 }
+    .key { stroke: #24292f; stroke-width: 2.2 }
+    .opt { stroke-dasharray: 5 4 }
+    .s { fill: none; stroke: #24292f; stroke-width: 1.8 }
+    .c { fill: none; stroke: #b0440a; stroke-width: 1.6; stroke-dasharray: 5 4 }
+  </style>
+  <defs>
+    <marker id="s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#24292f"/></marker>
+    <marker id="c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b0440a"/></marker>
+  </defs>
+  <rect width="1000" height="850" fill="#ffffff"/>
+
+  <rect x="10" y="10" width="980" height="98" rx="10" class="band b1"/>
+  <text x="26" y="33" class="bt" text-anchor="start">Programs</text>
+
+  <rect x="26" y="42" width="190" height="54" rx="7" class="box "/>
+  <text x="121.0" y="65.5" class="t" text-anchor="middle">The instruments</text>
+  <text x="121.0" y="83.5" class="f" text-anchor="middle">violin.dsp … bass.dsp</text>
+
+  <rect x="236" y="42" width="200" height="54" rx="7" class="box "/>
+  <text x="336.0" y="65.5" class="t" text-anchor="middle">Page and plugin</text>
+  <text x="336.0" y="83.5" class="f" text-anchor="middle">violin_web.dsp …</text>
+
+  <rect x="456" y="42" width="284" height="54" rx="7" class="box opt"/>
+  <text x="598.0" y="65.5" class="t" text-anchor="middle">A program of yours</text>
+  <text x="598.0" y="83.5" class="d" text-anchor="middle">with your own controls or gestures</text>
+
+  <rect x="786" y="42" width="188" height="54" rx="7" class="box "/>
+  <text x="880.0" y="65.5" class="t" text-anchor="middle">The stage</text>
+  <text x="880.0" y="83.5" class="f" text-anchor="middle">stage.dsp</text>
+
+  <rect x="10" y="146" width="746" height="128" rx="10" class="band b2"/>
+  <text x="26" y="169" class="bt" text-anchor="start">Complete instruments</text>
+  <text x="740" y="169" class="rate" text-anchor="end">with their player</text>
+
+  <rect x="26" y="180" width="190" height="82" rx="7" class="box "/>
+  <text x="121.0" y="209.0" class="t" text-anchor="middle">violin_ui … bass_ui</text>
+  <text x="121.0" y="227.0" class="d" text-anchor="middle">one instrument, ready</text>
+  <text x="121.0" y="244.0" class="f" text-anchor="middle">bowedInstrument_ui(ins)</text>
+
+  <rect x="236" y="180" width="200" height="82" rx="7" class="box "/>
+  <text x="336.0" y="209.0" class="t" text-anchor="middle">bowedInstrumentHost_ui</text>
+  <text x="336.0" y="227.0" class="d" text-anchor="middle">the same, a port for scores</text>
+  <text x="336.0" y="244.0" class="d" text-anchor="middle">and values to display</text>
+
+  <rect x="456" y="180" width="284" height="82" rx="7" class="box "/>
+  <text x="598.0" y="209.0" class="t" text-anchor="middle">bowedInstrument</text>
+  <text x="598.0" y="227.0" class="d" text-anchor="middle">the same without user interface:</text>
+  <text x="598.0" y="244.0" class="d" text-anchor="middle">every parameter is a signal</text>
+  <path d="M206 96 V178" class="s" marker-end="url(#s)"/>
+  <path d="M336 96 V178" class="s" marker-end="url(#s)"/>
+  <path d="M560 96 V178" class="s" marker-end="url(#s)"/>
+
+  <rect x="10" y="312" width="746" height="170" rx="10" class="band b3"/>
+  <text x="26" y="335" class="bt" text-anchor="start">One model</text>
+  <text x="740" y="335" class="rate" text-anchor="end">internal: _model</text>
+  <path d="M121 262 V310" class="s" marker-end="url(#s)"/>
+  <path d="M336 262 V310" class="s" marker-end="url(#s)"/>
+  <path d="M598 262 V310" class="s" marker-end="url(#s)"/>
+
+  <rect x="26" y="348" width="160" height="120" rx="7" class="box key"/>
+  <text x="106.0" y="379.0" class="t" text-anchor="middle">Events</text>
+  <text x="106.0" y="397.0" class="d" text-anchor="middle">note, lift, pluck, slide</text>
+  <text x="106.0" y="414.0" class="f" text-anchor="middle">fire</text>
+  <text x="106.0" y="431.0" class="d" text-anchor="middle">in the samples</text>
+  <text x="106.0" y="448.0" class="d" text-anchor="middle">where one comes</text>
+
+  <rect x="206" y="348" width="160" height="120" rx="7" class="box key"/>
+  <text x="286.0" y="379.0" class="t" text-anchor="middle">Player</text>
+  <text x="286.0" y="397.0" class="d" text-anchor="middle">gestures and tuning</text>
+  <text x="286.0" y="414.0" class="f" text-anchor="middle">violinControl, _tune</text>
+  <text x="286.0" y="431.0" class="d" text-anchor="middle">once every</text>
+  <text x="286.0" y="448.0" class="d" text-anchor="middle">16 samples</text>
+
+  <rect x="386" y="348" width="160" height="120" rx="7" class="box key"/>
+  <text x="466.0" y="379.0" class="t" text-anchor="middle">Strings</text>
+  <text x="466.0" y="397.0" class="d" text-anchor="middle">bow, waves, bridge</text>
+  <text x="466.0" y="414.0" class="f" text-anchor="middle">_strings</text>
+  <text x="466.0" y="431.0" class="d" text-anchor="middle">4 times per sample</text>
+  <text x="466.0" y="448.0" class="d" text-anchor="middle">at 48 kHz</text>
+
+  <rect x="566" y="348" width="174" height="120" rx="7" class="box key"/>
+  <text x="653.0" y="379.0" class="t" text-anchor="middle">Body and room</text>
+  <text x="653.0" y="397.0" class="d" text-anchor="middle">modes, hall, limiter</text>
+  <text x="653.0" y="414.0" class="f" text-anchor="middle">_modes, hall, _limit</text>
+  <text x="653.0" y="431.0" class="d" text-anchor="middle">once per</text>
+  <text x="653.0" y="448.0" class="d" text-anchor="middle">sample</text>
+  <path d="M186 408 H204" class="s" marker-end="url(#s)"/>
+  <path d="M366 408 H384" class="s" marker-end="url(#s)"/>
+  <path d="M546 408 H564" class="s" marker-end="url(#s)"/>
+
+  <rect x="10" y="508" width="746" height="140" rx="10" class="band b4"/>
+  <text x="26" y="531" class="bt" text-anchor="start">Parts to use alone</text>
+  <text x="740" y="531" class="rate" text-anchor="end">the same code, or the same law, as the block above</text>
+
+  <rect x="26" y="554" width="340" height="82" rx="7" class="box "/>
+  <text x="196.0" y="583.0" class="t" text-anchor="middle">For the player</text>
+  <text x="196.0" y="601.0" class="f" text-anchor="middle">bowForce</text>
+  <text x="196.0" y="618.0" class="f" text-anchor="middle">evenness</text>
+
+  <rect x="386" y="554" width="160" height="82" rx="7" class="box "/>
+  <text x="466.0" y="583.0" class="t" text-anchor="middle">For the strings</text>
+  <text x="466.0" y="601.0" class="f" text-anchor="middle">bowedString</text>
+  <text x="466.0" y="618.0" class="f" text-anchor="middle">bowFriction</text>
+
+  <rect x="566" y="554" width="174" height="82" rx="7" class="box "/>
+  <text x="653.0" y="583.0" class="t" text-anchor="middle">For the body and room</text>
+  <text x="653.0" y="601.0" class="f" text-anchor="middle">body, hall</text>
+  <text x="653.0" y="618.0" class="f" text-anchor="middle">softLimit</text>
+
+  <rect x="770" y="146" width="220" height="502" rx="10" class="band b2"/>
+  <text x="786" y="169" class="bt" text-anchor="start">Several players</text>
+  <path d="M940 96 V178" class="s" marker-end="url(#s)"/>
+
+  <rect x="786" y="180" width="188" height="82" rx="7" class="box "/>
+  <text x="880.0" y="209.0" class="t" text-anchor="middle">quartetStage_ui</text>
+  <text x="880.0" y="227.0" class="d" text-anchor="middle">seats, volumes and</text>
+  <text x="880.0" y="244.0" class="d" text-anchor="middle">space, with controls</text>
+  <path d="M940 262 V346" class="s" marker-end="url(#s)"/>
+
+  <rect x="786" y="348" width="188" height="120" rx="7" class="box key"/>
+  <text x="880.0" y="387.5" class="t" text-anchor="middle">quartetStage</text>
+  <text x="880.0" y="405.5" class="d" text-anchor="middle">each player at its place,</text>
+  <text x="880.0" y="422.5" class="d" text-anchor="middle">the room around them</text>
+  <text x="880.0" y="439.5" class="f" text-anchor="middle">space, seats</text>
+  <path d="M940 468 V552" class="s" marker-end="url(#s)"/>
+
+  <rect x="786" y="554" width="188" height="82" rx="7" class="box "/>
+  <text x="880.0" y="583.0" class="t" text-anchor="middle">To use alone</text>
+  <text x="880.0" y="601.0" class="f" text-anchor="middle">stagePosition</text>
+  <text x="880.0" y="618.0" class="f" text-anchor="middle">stageRoom</text>
+
+  <rect x="10" y="686" width="980" height="118" rx="10" class="band b1"/>
+  <text x="26" y="709" class="bt" text-anchor="start">Instruments</text>
+  <text x="974" y="709" class="rate" text-anchor="end">constants, known at compile time</text>
+  <path d="M383 686 V650" class="c" marker-end="url(#c)"/>
+  <text x="394" y="671" class="l" text-anchor="start">ins, the first parameter of the functions above that depend on the instrument</text>
+
+  <rect x="26" y="720" width="470" height="70" rx="7" class="box "/>
+  <text x="261.0" y="751.5" class="t" text-anchor="middle">violin.lib   viola.lib   cello.lib   bass.lib</text>
+  <text x="261.0" y="769.5" class="i" text-anchor="middle">OPENS, LOW, HIGH, SIZE, RING, LOSSF, BRIDGEF, CATCH, CORNERF …</text>
+
+  <rect x="550" y="720" width="424" height="70" rx="7" class="box "/>
+  <text x="762.0" y="751.5" class="t" text-anchor="middle">violin_tables.lib   …   bass_tables.lib</text>
+  <text x="762.0" y="769.5" class="i" text-anchor="middle">modeFreq, modeQ, modeGL, modeGR, evenTable</text>
+  <path d="M496 755 H548" class="s" marker-end="url(#s)"/>
+  <path d="M26 827 H62" class="s" marker-end="url(#s)"/>
+  <text x="70" y="832" class="d" text-anchor="start">calls, or gives its result to</text>
+  <path d="M262 827 H298" class="c" marker-end="url(#c)"/>
+  <text x="306" y="832" class="d" text-anchor="start">constants</text>
+  <text x="400" y="832" class="f" text-anchor="start">_name</text>
+  <text x="442" y="832" class="d" text-anchor="start">internal, may change</text>
+</svg>

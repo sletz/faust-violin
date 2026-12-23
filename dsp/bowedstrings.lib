@@ -17,7 +17,8 @@
 // * **a modal body** of some 200 resonators, heard by two microphones;
 // * **a hall**, a feedback delay network, and **a stage** that seats several players.
 //
-// The library is organized as follows:
+// Two diagrams show [the physical model](#structure-of-the-physical-model) and
+// [the library](#structure-of-the-library), below. The functions are in these sections:
 //
 // * [Global Variables](#global-variables): rates and friction constants.
 // * [Instruments](#instruments): the constants of the four instruments, and how to write others.
@@ -25,6 +26,76 @@
 // * [Body and Radiation](#body-and-radiation): modal body, evenness, hall, limiter.
 // * [Complete Instruments](#complete-instruments): instruments with their player, ready to play.
 // * [Stage](#stage): the places of several players in the stereo image, and the room around them.
+//
+// #### Structure of the physical model
+//
+// The player turns the parameters into gestures; the bow drives four strings; the strings
+// drive the body, which moves the bridge in return; the room comes last. Each box shows the
+// parameters it reads, then the constants of the instrument.
+//
+// ![The stages of the physical model, with the parameters of each](images/bowedstrings-model.svg)
+//
+// A string is a loop around the point where the bow touches it. On each side of the bow a
+// delay stands for the way to the bridge, or to the finger, and back, and a filter for what is
+// lost there. The two returning waves and the torsional ones give the speed the string would
+// have without friction; `bowFriction` compares it with the speed of the bow and says whether
+// the string sticks, and what goes back into the delays. Two paths make an instrument of the
+// four strings: they share the bridge, which the lowest modes of the body move too.
+//
+// The same stages in text, from the gesture to the sound:
+//
+// | Stage | Parameters | Constants of `ins` | Functions |
+// | --- | --- | --- | --- |
+// | Left hand: pitch, slides, vibrato | `key`, `gate`, `vibratoRate`, `vibratoDepth` | `OPENS`, `LOW`, `HIGH` | |
+// | Bow arm: strokes, speed, force, contact point | `gate`, `velocity`, `articulation`, `bowChange`, `pressure`, `bowSpeed`, `position` | `CATCH` | the law of `bowForce` |
+// | Tuning: delays and losses of the strings | `damping` | `RING`, `RINGF`, `LOSSF`, `LOSSD`, `BRIDGEF`, `SIZE` | |
+// | Bow and strings | `noise`; `velocity` for a pizzicato | `BRIDGEF`, `SIZE` | `bowFriction`; `bowedString` for the strings and their tuning |
+// | Sum at the bridge | `position`, `resonance` | `tables` | `evenness` |
+// | Rounding of the corner of the wave | `pressure`, `position` | `CORNERF` | |
+// | Noise of the fingers | `noise` | | |
+// | Modal body | `resonance` | `tables`, `DRYF`, `HPF` | `body` |
+// | Hall, volume, limiter | `reverb`, `volume` | | `hall`, `softLimit` |
+// | Stage, for several players | `space`, `seats` | | `quartetStage` |
+//
+// #### Structure of the library
+//
+// ![The functions and the files of the library](images/bowedstrings-library.svg)
+//
+// The four instruments are one model, `_model`, given other constants. The complete
+// instruments differ only in what goes in and out of it: controls (`violin_ui`), signals
+// (`bowedInstrument`), or a port for a host (`bowedInstrumentHost_ui`). Which one to take:
+//
+// | To | Use |
+// | --- | --- |
+// | play an instrument | `violin_ui`, `viola_ui`, `cello_ui`, `bass_ui` |
+// | play it from signals: a sequencer, other controls | `bowedInstrument` |
+// | write another instrument | an environment with the fields of `violin`, and `bowedInstrument_ui` |
+// | make the gestures of the bow yourself | `bowedString` with `bowForce`, then `body` |
+// | build another string | `bowFriction` in a loop of your own |
+// | give the body or the room to another sound | `body`, `hall`, `softLimit` |
+// | seat several players in a room | `quartetStage_ui`, `quartetStage` |
+//
+// What is computed in a sample, in this order:
+//
+// | Block | How often it runs |
+// | --- | --- |
+// | Events: a note, a lift, a pluck | in the samples where one comes |
+// | Player: gestures and tuning | once every `controlPeriod` samples (16) |
+// | Strings | `oversampling` steps per sample: 4 at 44.1 and 48 kHz, 2 at 88.2 and 96 kHz, 1 from 176.4 kHz |
+// | Body, volume, limiter | once |
+// | Hall | once, when `reverb` is not 0 |
+//
+// Between two runs of the player, the delays, the speed and the force of the bow go linearly
+// from one value to the next. When no bow plays and the sound has died away, the instrument is
+// idle: strings, body and hall stop until the next note.
+//
+// Three kinds of settings, from the most to the least mobile:
+//
+// * the **parameters** (`pressure`, `resonance`...) are signals, and can move while a note sounds;
+// * the **constants of the instrument** (`ins.RING`, `ins.tables`...) are known at compile time:
+//   see [Instruments](#instruments) to replace some of them;
+// * the **constants of the model** (`controlPeriod`, `staticFriction`...) are the same for all the
+//   instruments: see [Global Variables](#global-variables).
 //
 // #### Compilers
 //
