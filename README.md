@@ -609,10 +609,20 @@ in an `ondemand`, the body's divisions turned into products, `-mcd 0`.
 
 `make juce` builds *Faust Cremona* as an AU, a VST3 and a standalone
 application in `juce/build/Cremona_artefacts/Release`. Without `JUCE_DIR`,
-CMake downloads JUCE 8.0.10. The plugins are not installed; pass
-`-DCREMONA_INSTALL_PLUGINS=ON` to CMake to copy them into
-`~/Library/Audio/Plug-Ins`. Built and tested on macOS only; the CMake file
-provides for Windows (WebView2) and Linux, neither of which was tried.
+CMake downloads JUCE 8.0.10. The plugins are not installed;
+`make juce JUCE_FLAGS=-DCREMONA_INSTALL_PLUGINS=ON` copies them into
+`~/Library/Audio/Plug-Ins`. Built and tested on macOS only. For Windows
+(WebView2) and Linux (WebKitGTK), GitHub builds the VST3 and the application,
+which nobody has tried yet.
+
+**Builds on GitHub** (`.github/workflows/plugins.yml`): macOS for Apple silicon
+and Intel, Windows and Linux for x86-64, at each push that changes the plugin or by hand from the
+[Actions](https://github.com/sletz/faust-violin/actions/workflows/plugins.yml)
+tab: the archive is at the bottom of the page of a run, for those signed in to
+GitHub. The workflow pins the versions of faust-rs, of the Faust libraries and
+of the Faust headers. On macOS the plugins are signed *ad hoc*, not notarized: the system
+blocks a downloaded copy until
+`xattr -dr com.apple.quarantine "Faust Cremona"` is run on the unpacked folder.
 
 - **The models** are the `dsp/<instrument>_web.dsp` of the page, compiled to C++
   by faust-rs in double (`generated/juce/<instrument>_dsp.h`).

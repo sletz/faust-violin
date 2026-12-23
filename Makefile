@@ -34,7 +34,8 @@ help:
 	  '  make stage-check  The places of the players of a quartet (dsp/stage.dsp): levels, delays, solo unchanged; part of web-check' \
 	  '  make web-serve    Serve the project on http://127.0.0.1:$(PORT)/web/ (AudioWorklet, Web MIDI)' \
 	  '  make pages        Rebuild web/ and commit it to the gh-pages branch (push it with git push origin gh-pages)' \
-	  '  make juce         Build the AU / VST3 / standalone plugin (JUCE_DIR=~/JUCE, or CMake downloads JUCE)' \
+	  '  make juce         Build the AU / VST3 / standalone plugin (JUCE_DIR=~/JUCE, or CMake downloads JUCE;' \
+	  '                    JUCE_FLAGS=-DCREMONA_INSTALL_PLUGINS=ON installs the plugins)' \
 	  '  make juce-run     Build and open the standalone application' \
 	  '  make juce-check   The plugin engine (C++, juce/Source/CremonaEngine.h) vs the original model, the cases of web-check' \
 	  '  make juce-snapshot  Check the plugin and its page, with a picture of it in test-results/juce' \
@@ -111,7 +112,7 @@ FAUST ?= faust
 FAUST_ARCH_DIR ?= $(shell "$(FAUST)" --archdir 2>/dev/null || echo /usr/local/share/faust)
 FAUST_INC_DIR ?= $(shell "$(FAUST)" --includedir 2>/dev/null || echo /usr/local/include)
 JUCE_BUILD = juce/build
-JUCE_CONFIGURE = cmake -S juce -B $(JUCE_BUILD) -DCMAKE_BUILD_TYPE=Release $(if $(JUCE_DIR),-DJUCE_DIR="$(JUCE_DIR)")
+JUCE_CONFIGURE = cmake -S juce -B $(JUCE_BUILD) -DCMAKE_BUILD_TYPE=Release $(if $(JUCE_DIR),-DJUCE_DIR="$(JUCE_DIR)") $(JUCE_FLAGS)
 
 JUCE_DSP = $(INSTRUMENTS:%=generated/juce/%_dsp.h) generated/juce/stage_dsp.h
 

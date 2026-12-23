@@ -51,6 +51,8 @@ together, then run `make web-check` and `make juce-check`. Compile the first
 with `-ffp-contract=off`. The notes of the host in
 `juce/Source/CremonaProcessor.cpp` follow the page's `noteOn`, `noteOff` and
 `onMidi`. A change of `juce/` runs `make juce-check` and `make juce-snapshot`.
+`.github/workflows/plugins.yml` builds the plugin on GitHub with pinned versions of
+faust-rs, of the Faust libraries and headers: raise them when the port needs a newer one.
 
 ## Rules for the DSP
 
