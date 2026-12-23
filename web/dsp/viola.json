@@ -28,7 +28,7 @@
 		{ "bowedstrings.lib/stribeckSpeed:license": "MIT" },
 		{ "bowedstrings.lib/torsionalAdmittance:license": "MIT" },
 		{ "bowedstrings.lib/torsionalSpeed:license": "MIT" },
-		{ "bowedstrings.lib/version": "1.0.0" },
+		{ "bowedstrings.lib/version": "0.5.0" },
 		{ "bowedstrings.lib/viola:license": "MIT" },
 		{ "compile_options": "-lang wasm -double" },
 		{ "delays.lib/name": "Faust Delay Library" },
@@ -48,7 +48,8 @@
 		{ "platform.lib/name": "Generic Platform Library" },
 		{ "platform.lib/version": "1.3.2" },
 		{ "signals.lib/name": "Faust Routing Library" },
-		{ "signals.lib/version": "1.8.3" }
+		{ "signals.lib/version": "1.8.3" },
+		{ "viola.lib/version": "0.5.0" }
 	],
 	"ui": [ 
 		{
