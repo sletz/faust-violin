@@ -8,7 +8,7 @@ createStage = async () => ({ connect: x => x, port: { postMessage() {} } });   /
 // The quartet: one message with the four voices, which the plugin starts in the same block; its knobs and Stop reach every engine
 players = () => [node];
 hush = () => {};   // the plugin stops them when it takes the new piece
-const plain = ({ of, events, track }) => ({ player: everyone.indexOf(of), seat: placesOf(selected)[everyone.indexOf(of)], events: Array.from(events), track: track ? Array.from(track) : [] });
+const plain = ({ of, events, track }) => ({ player: everyone.indexOf(of), seat: placesOf(selected)[everyone.indexOf(of)], volume: volumes[everyone.indexOf(of)], events: Array.from(events), track: track ? Array.from(track) : [] });
 start = parts => { Native.sentAt = performance.now(); Native.emit('cremona', { params, together: parts.map(plain) }); };
 
 $('#wav').onclick = async () => {
@@ -22,8 +22,9 @@ $('#rec').style.display = 'none';   // MediaRecorder needs an audio stream of th
 $('#midi').title = 'MIDI input'; $('#midi').onclick = () => Native.emit('midi', {});
 Native.on('midiSource', name => { $('#midi').textContent = name; });
 
-// The room around a quartet is a parameter too
+// The room around a quartet and the volume of each of its players are parameters too
 { const page = setSpace; setSpace = v => { page(v); Native.sentAt = performance.now(); Native.emit('space', v); }; }
+{ const page = setVolume; setVolume = (p, v) => { page(p, v); Native.sentAt = performance.now(); Native.emit('volume', [p, volumes[p]]); }; }
 
 // The articulation and the hand bowing change what a MIDI note does
 const ARTIC = ['Bowed', 'Tremolo', 'Pizzicato'], articButtons = [...$('#artic').querySelectorAll('button')];
@@ -42,6 +43,7 @@ Native.state = f => {
     if (f[13] !== shown[10]) { shown[10] = f[13]; if (params[10] !== f[13]) { params[10] = f[13]; const on = f[13] > 0; $('#human').setAttribute('aria-pressed', on); $('#human').textContent = on ? 'Human player: on' : 'Human player: off'; } }
     if (f[32] !== shown[12]) { shown[12] = f[32]; setInstrument(Object.keys(INSTRUMENTS)[f[32]], true); }
     if (f[33] !== shown[13]) space = shown[13] = f[33];
+    for (let p = 0; p < volumes.length; p++) if (f[34 + p] !== shown[14 + p]) volumes[p] = shown[14 + p] = f[34 + p];
     if (f[14] !== shown[11]) { shown[11] = f[14]; artic = ARTIC[f[14]]; press($('#artic'), articButtons[f[14]]); }
   }
   const keys = Array.from(f.subarray(16, 16 + f[15]));

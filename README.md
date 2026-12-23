@@ -92,7 +92,7 @@ make check         # compile with faust-rs, the knobs against the page, tables a
 make parity        # the port vs the original model, 66 cases per instrument (about 1.5 min each)
 make check-robust  # the port as a Faust program: extremes, jumps, reinit, long, sr, precision (several minutes)
 make web           # web/dsp/*.wasm and web/index.html
-make web-check     # the web engine vs the original model: live play and every piece, 32 to 66 cases per instrument (about 5 min in all)
+make web-check     # the web engine vs the original model: live play and every piece, 36 to 70 cases per instrument (about 5 min in all)
 make web-serve     # the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp           # generated/<instrument>.cpp (faust-rs)
 make juce JUCE_DIR=~/JUCE   # the plugin: AU, VST3 and standalone
@@ -259,7 +259,7 @@ the cellos and basses play first, and the same pieces two octaves lower,
 without the Chaconne and the chords, which strings tuned in fourths do not
 reach. The gestures are those of the recorded violinist.
 
-**The quartets.** Ten pieces are played by four instruments together, a
+**The quartets.** Twelve pieces are played by four instruments together, a
 voice each. They are in the list of the tabs of their players; these tabs then
 go from one player to another without stopping the music. The knobs and *Stop*
 reach the four, and *Export WAV* writes their sum.
@@ -268,6 +268,8 @@ reach the four, and *Export WAV* writes their sum.
 | --- | --- | --- | --- |
 | J. S. Bach, *The Art of Fugue*, Contrapunctus I | violin, viola, cello, bass | all 78 bars | [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=693) (CC0, after Breitkopf & Härtel, 1885) |
 | J. S. Bach, *The Art of Fugue*, Contrapunctus IX | violin, viola, cello, bass | all 130 bars, without the three ornaments | [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=740) (CC0, after Breitkopf & Härtel, 1885) |
+| J. S. Bach, *The Well-Tempered Clavier*, Book I, Fugue in C minor BWV 847 | violin, viola, cello, bass | all 31 bars: a voice each for the first three, the chords of the end in double stops; the bass plays the last theme with the cello, then the low C | [Open Well-Tempered Clavier](https://commons.wikimedia.org/wiki/File:J.S._Bach_-_The_Well-Tempered_Clavier,_Book_1_-_OpenWTC.pdf) (CC0, MuseScore edition by Olivier Miquel) |
+| J. S. Bach, *The Well-Tempered Clavier*, Book I, Fugue in G minor BWV 861 | violin, viola, cello, bass | all 34 bars, a voice each | the same edition (CC0) |
 | J. S. Bach, Orchestral Suite No. 3, Air | two violins, viola, cello | once through, bars 1 to 5 and 7 to 19, without the trills | [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=461) (CC0), an arrangement for four trombones that has all the notes of the four parts, put back in each; three notes corrected from [another](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1534) (CC0) |
 | F. Schubert, Quartet D. 810, *Death and the Maiden*, Andante con moto | two violins, viola, cello | the 24 bars of the theme, without the repeats | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
 | J. Brahms, Quartet Op. 51 No. 1, Romanze | two violins, viola, cello | bars 1 to 24, then the last eleven of the movement | [OpenScore String Quartets](https://github.com/OpenScore/StringQuartets) (CC0) |
@@ -346,6 +348,14 @@ the two channels goes from about 0.4 without the room to 0.2 at 100 %. At 0,
 only the places are left. The slider is in the concert view, beside *Reverb*,
 for a quartet only; in the plugin it is the parameter *Quartet space*.
 
+*The volumes.* In the concert view, a slider under each player sets how much of
+it is heard, its part of the room included: 0 to 150 %, 100 at the start, which
+a double click gives back. They are for the quartets: who plays alone is heard
+as it is, bit for bit. *Export WAV* follows them. The second violin has its
+own. In the plugin they are the parameters *Quartet violin volume* to *Quartet
+second violin volume*. Several players over 100 % can go over full scale: the
+knob *Volume* lowers them all.
+
 How the programs are connected: each instrument is a Faust program of its own
 (`dsp/<instrument>_web.dsp`, twice the violin for a quartet), and the host
 gives their stereo outputs to the five stereo inputs of `dsp/stage.dsp`, whose
@@ -367,7 +377,7 @@ none: a choice of the page and of the plugin, the default of the Faust
 programs stays 0, and so does the setting of the checks. It is the hall of the
 original, one for each player. The concert view, which hides the knobs, has a
 slider for it beside *Show controls*. With 12 % and the room at 50 %, the
-peaks of the ten quartets are between 0.57 and 0.73 of full scale, 0.88 for
+peaks of the twelve quartets are between 0.57 and 0.73 of full scale, 0.88 for
 Contrapunctus I, and up to 0.88 with the room at 100 %.
 
 ## How a piece is played
@@ -571,8 +581,8 @@ knobs moved, 44.1 and 96 kHz, and every piece both as the page plays it
 case passes when the audio stays 60 dB under the reference peak, every value
 of the telemetry within 1e-6 of its own peak, and no event waits. The four
 values of the Gestures tab are compared too, with the variables of the
-original's `control()`. **All cases pass**, 66 for the violin with the voices
-of the second one, 50 for the viola and for the cello, 32 for the bass, which
+original's `control()`. **All cases pass**, 70 for the violin with the voices
+of the second one, 54 for the viola and for the cello, 36 for the bass, which
 has fewer pieces: the audio within −142 dB (the float32 buffers of both), the
 telemetry within 6e-11, compared in double precision: in the original's own
 Float32Array, the last bit of a sum can be more than 1e-6 of the shape of a
@@ -636,8 +646,9 @@ blocks a downloaded copy until
   messages go to the processor, and at each frame of the display it reads the
   telemetry and the sound played. `juce/page/native-sync.js` replaces what the
   page did itself in a browser, and follows the controls moved by the host.
-- **The host** has fourteen parameters: the ten knobs, *Articulation*, *Human
-  player*, *Instrument*, the tab, and *Quartet space*. They are saved with the
+- **The host** has nineteen parameters: the ten knobs, *Articulation*, *Human
+  player*, *Instrument*, the tab, *Quartet space* and the volumes of the five
+  players of the quartets. They are saved with the
   session; a session saved before the tabs opens on the violin. The plugin has
   one engine per instrument: the one that is left plays its release, then
   costs nothing. The MIDI notes of the host play as those of the page's MIDI
@@ -651,7 +662,7 @@ shows the host's input or opens the audio and MIDI settings of the
 standalone application.
 
 **Fidelity** (`make juce-check`): the engine passes the cases of `make
-web-check`, **all cases**, the same 66, 50, 50 and 32. It is compiled with
+web-check`, **all cases**, the same 70, 54, 54 and 36. It is compiled with
 `-ffp-contract=off`: when the compiler fuses `start + t × fs` into one
 operation, a note of the live *Jupiter* starts one sample away from the
 original's, and the renders part there. `make juce-snapshot` plays the
@@ -742,7 +753,7 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Output | the worklet writes float32 | the port outputs what the model computes (double in the tests, float in a float build) |
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
 | Viola, cello, double bass | none | the same program with other constants (*The other instruments*, above), in tabs of the page and of the plugin |
-| Quartet | none | ten pieces for four instruments together, each at its place in the stereo image and in a room (*Space*), and together in the concert view (web page and plugin) |
+| Quartet | none | twelve pieces for four instruments together, each at its place in the stereo image and in a room (*Space*), with its volume, and together in the concert view (web page and plugin) |
 | Reverb at the start | 0 % | 12 % in the page and in the plugin; 0 in the Faust programs |
 | *Gestures* tab | none | the curves of what the player makes of five knobs, and the knobs that move with them (web page and plugin) |
 | *Play* button | its text is written at every frame: WebKit makes no click of a press whose text is replaced before the release | written when it changes, so that every click counts in Safari and in the plugin on macOS |

@@ -30,7 +30,7 @@ help:
 	  '  make presets      Rewrite presets/presets.json (the playing styles) from reference/index.html' \
 	  '  make takes URMP=DIR  Rewrite scripts/page/takes.json (the measured gestures of two quartets) from the URMP recordings, 3 min on 8 cores' \
 	  '  make web          Build the web page: web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html' \
-	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 32 to 66 cases per instrument' \
+	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 36 to 70 cases per instrument' \
 	  '  make stage-check  The places of the players of a quartet (dsp/stage.dsp): levels, delays, solo unchanged; part of web-check' \
 	  '  make web-serve    Serve the project on http://127.0.0.1:$(PORT)/web/ (AudioWorklet, Web MIDI)' \
 	  '  make pages        Rebuild web/ and commit it to the gh-pages branch (push it with git push origin gh-pages)' \

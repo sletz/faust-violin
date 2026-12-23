@@ -26,7 +26,7 @@ make takes URMP=DIR  # rewrite scripts/page/takes.json, the gestures of two quar
 make tables       # rewrite dsp/*_tables.lib from reference/index.html
 make presets      # rewrite presets/presets.json from reference/index.html
 make web          # web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html (from reference/index.html)
-make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 32 to 66 cases per instrument
+make web-check    # the web engine (web/cremona-engine.js + WASM) vs the original model in Node, 36 to 70 cases per instrument
 make stage-check  # the places of a quartet (dsp/stage.dsp): levels, delays, a player alone unchanged; part of web-check
 make web-serve    # serve the page on http://127.0.0.1:8090/web/ (PORT=...)
 make cpp          # generated/<instrument>.cpp with faust-rs
@@ -138,7 +138,8 @@ faust-rs, of the Faust libraries and headers: raise them when the port needs a n
    `scripts/family.mjs` keep the voices together and in tune, the solos keep
    the original's gestures note for note; a change there is measured in cents,
    note by note. The places in the stereo image and the gain of the sum are in
-   `dsp/stage.dsp` (`quartetStage` of the library), with the room around them (`space`), for both; the order
+   `dsp/stage.dsp` (`quartetStage` of the library), with the room around them (`space`) and the
+   volume of each (`volume<p>`, 100 for who plays alone), for both; the order
    of `parts` in `QUARTETS` is that of the seats, from left to right. Its
    inputs follow `everyone` in the page and the engines of the plugin. Without
    a seat it must stay the identity, bit for bit (`make stage-check`). The

@@ -35,6 +35,7 @@ juce::WebBrowserComponent::Options CremonaEditor::options()
         .withEventListener ("artic", [this] (const juce::var& i) { processor.setArticulation (juce::jlimit (0, 2, int (i))); })
         .withEventListener ("instrument", [this] (const juce::var& i) { processor.setInstrument (int (i)); })
         .withEventListener ("space", [this] (const juce::var& v) { processor.setSpace (double (v)); })
+        .withEventListener ("volume", [this] (const juce::var& v) { processor.setVolume (int (v[0]), double (v[1])); })
         .withEventListener ("hand", [this] (const juce::var& on) { processor.setHand (bool (on)); })
         .withEventListener ("midi", [this] (const juce::var&) { midiSettings(); })
         .withEventListener ("ready", [this] (const juce::var&) { ready = true; midiSource(); })
@@ -58,7 +59,7 @@ void CremonaEditor::message (const juce::var& m)
     if (auto* voices = m["together"].getArray())
     {
         std::vector<CremonaProcessor::Part> parts;
-        for (auto& v : *voices) parts.push_back ({ int (v["player"]), CremonaProcessor::makeScore (v), int (v["seat"]) });
+        for (auto& v : *voices) parts.push_back ({ int (v["player"]), CremonaProcessor::makeScore (v), int (v["seat"]), double (v.getProperty ("volume", 100)) });
         processor.loadTogether (std::move (parts));
     }
     if (bool (m["stop"])) processor.stop();
@@ -80,7 +81,7 @@ void CremonaEditor::exportWav (const juce::var& m)
     for (int i = 0; i < CremonaProcessor::NUM_KNOBS; ++i) knobs[size_t (i)] = double (m["params"][i]);
     const double seconds = juce::jlimit (0.0, 600.0, double (m["seconds"])), sr = processor.getSampleRate() > 0 ? processor.getSampleRate() : 48000.0, room = double (m["space"]);
     std::vector<CremonaProcessor::Part> parts;
-    if (auto* voices = m["together"].getArray()) for (auto& v : *voices) parts.push_back ({ int (v["player"]), CremonaProcessor::makeScore (v), int (v["seat"]) });
+    if (auto* voices = m["together"].getArray()) for (auto& v : *voices) parts.push_back ({ int (v["player"]), CremonaProcessor::makeScore (v), int (v["seat"]), double (v.getProperty ("volume", 100)) });
     else parts.push_back ({ int (m["instrument"]), CremonaProcessor::makeScore (m), 0 });
     const auto name = juce::File::createLegalFileName (m["name"].toString());
     chooser = std::make_unique<juce::FileChooser> ("Export WAV",

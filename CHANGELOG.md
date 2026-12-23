@@ -1,5 +1,30 @@
 # Changes
 
+## 0.6.0
+
+- **A volume for each player of a quartet**, from 0 to 150 %: a slider under each
+  instrument in the concert view, which shows when the mouse is there, and a
+  double click for 100 %. *Export WAV* follows them. A player alone is heard as
+  before.
+- **Two fugues of Bach** from *The Well-Tempered Clavier*, Book I, for violin,
+  viola, cello and bass, which makes twelve quartets: the *Fugue in C minor*
+  (BWV 847), whose three voices are joined by the bass for the last theme, and the
+  *Fugue in G minor* (BWV 861), in four voices, one for each player.
+- **Plugin**: the volumes are five new parameters for the host, *Quartet violin
+  volume* to *Quartet second violin volume*. They come after those of 0.5.0, and a
+  project saved with 0.5.0 opens with the five at 100 %.
+- **Library**: `quartetStage_ui` has a control `volume<p>` for each player. The
+  sound of the four instruments has not changed.
+
+To know before installing, as for 0.5.0:
+
+- macOS: the plugins are not notarized. Run
+  `xattr -dr com.apple.quarantine "Faust Cremona"` on the unpacked folder, then
+  copy the AU into `~/Library/Audio/Plug-Ins/Components` and the VST3 into
+  `~/Library/Audio/Plug-Ins/VST3`.
+- Windows and Linux: the plugin is built, but nobody has tried it yet. The editor
+  needs the WebView2 runtime on Windows, WebKitGTK on Linux.
+
 ## 0.5.0
 
 The first release.

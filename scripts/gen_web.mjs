@@ -43,10 +43,10 @@ async function createNode(context, { events, track, of = instrument } = {}) {
 }
 // The places of a quartet (dsp/stage.dsp): one input per player, in the order of everyone. Alone, a player goes through it unchanged
 let stageFaust, space = 50; // how much of the room around a quartet, %
-async function createStage(context, seats = everyone.map(() => 0)) {
+async function createStage(context, seats = everyone.map(() => 0), heard = balance()) {
   stageFaust ??= Promise.all([WebAssembly.compileStreaming(fetch('dsp/stage.wasm')), fetch('dsp/stage.json').then(r => r.json())]);
   const [[module, json]] = await Promise.all([stageFaust, context.audioWorklet.addModule('cremona-processor.js')]);
-  return new AudioWorkletNode(context, 'cremona-stage', { numberOfInputs: everyone.length, outputChannelCount: [2], processorOptions: { seats, space, module, json } });
+  return new AudioWorkletNode(context, 'cremona-stage', { numberOfInputs: everyone.length, outputChannelCount: [2], processorOptions: { seats, space, volumes: heard, module, json } });
 }`);
 const page = f => readFileSync(join(ROOT, 'scripts', 'page', f), 'utf8');
 

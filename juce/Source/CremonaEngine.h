@@ -102,11 +102,13 @@ public:
     {
         model.init (int (sampleRate));
         Zones z; model.buildUserInterface (&z);
-        for (size_t p = 0; p < size_t (PLAYERS); ++p) seats[p] = z.get ("Cremona_Stage/seat" + std::to_string (p));
+        for (size_t p = 0; p < size_t (PLAYERS); ++p) { seats[p] = z.get ("Cremona_Stage/seat" + std::to_string (p)); volumes[p] = z.get ("Cremona_Stage/volume" + std::to_string (p)); }
         room = z.get ("Cremona_Stage/space");
     }
     void seat (int player, int place) { *seats[size_t (player)] = place; }   // 0 none, 1 to 4 from left to right
     void clear() { for (auto* s : seats) *s = 0; }
+    bool empty() const { return std::all_of (seats.begin(), seats.end(), [] (auto* s) { return *s == 0; }); }
+    void volume (int player, double percent) { *volumes[size_t (player)] = percent; }   // 100 leaves the player unchanged
     void space (double percent) { *room = percent; }   // how much of the room is heard around the players who have a place
     void render (const Inputs& players, float* L, float* R, int n)
     {
@@ -118,7 +120,7 @@ public:
 
 private:
     stage_dsp model;
-    std::array<double*, size_t (PLAYERS)> seats {}; double* room = nullptr;
+    std::array<double*, size_t (PLAYERS)> seats {}, volumes {}; double* room = nullptr;
     std::array<std::array<double, size_t (BLOCK)>, size_t (2 * PLAYERS)> in {};
     std::array<std::array<double, size_t (BLOCK)>, 2> out {};
 };

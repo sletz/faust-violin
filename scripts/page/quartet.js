@@ -17,7 +17,14 @@ const concert = (() => {
   const sizeOf = i => Math.sqrt(i.stage.size / INSTRUMENTS.cello.stage.size);
   const shot = (yaw, pitch, dist, x = -.35) => ({ yaw: Math.PI / 2 + yaw, pitch, dist, target: [x, 0, .4], ap: 10, focus: [-.5, .3, 0] });
   const shots = { wide: shot(0, 1.42, 21.6), bridge: shot(-.13, 1.2, 20.8), fingers: shot(.13, 1.12, 20.4), player: shot(0, .95, 20) }; // the four are in each
-  const box = make('div', document.body); box.id = 'players'; const labels = [0, 1, 2, 3].map(() => make('span', box));
+  const box = make('div', document.body); box.id = 'players';
+  // under each player, its name and its volume; a double click gives 100 % back
+  const labels = [0, 1, 2, 3].map(i => {
+    const tag = make('label', box), name = make('span', tag), input = make('input', tag), output = make('output', tag), player = () => everyone.indexOf(seats[i].of);
+    Object.assign(input, { type: 'range', min: 0, max: 150, step: 1, title: 'Volume of this player. Double-click: 100%' });
+    input.oninput = () => setVolume(player(), +input.value); input.onchange = () => input.blur(); input.ondblclick = () => setVolume(player(), 100);
+    let seen; return { tag, show(text) { const v = Math.round(volumes[player()]), now = text + v; if (seen === now) return; seen = now; name.textContent = text; input.value = v; input.setAttribute('aria-label', `${text}, volume`); output.textContent = `${v}%`; } };
+  });
   let room = null, piece = null, seats = [];
   const wanted = () => { const p = current ? current.piece : selected; return has3D && document.body.classList.contains('concert') && p?.ensemble ? p : null; };
   function sit4(p) {
@@ -38,6 +45,6 @@ const concert = (() => {
     },
     players: now => piece ? seats.map(s => ({ view: s.view, at: s.at, t: s.of.tel && now - s.of.telAt < 400 ? s.of.tel : null })) : undefined,
     places: () => piece ? seats.map(s => { const [x, y] = room.at([2.05, FLOOR, s.at[2] - (s.of.stage.endpin ? .5 : 0)]); return { name: s.name, x: (1 + x) / 2, y: (1 - y) / 2 }; }) : [],
-    names() { const on = !!piece && !film; box.classList.toggle('on', on); if (on) this.places().forEach((n, i) => { labels[i].textContent = n.name; labels[i].style.left = 100 * n.x + '%'; labels[i].style.top = 100 * n.y + '%'; }); },
+    names() { const on = !!piece && !film; box.classList.toggle('on', on); if (on) this.places().forEach((n, i) => { labels[i].show(n.name); labels[i].tag.style.left = 100 * n.x + '%'; labels[i].tag.style.top = 100 * n.y + '%'; }); },
   };
 })();

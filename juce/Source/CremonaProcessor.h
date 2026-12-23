@@ -21,8 +21,8 @@ public:
     //============================ What the page asks (message thread) =========
     void fire (std::vector<std::array<double, 6>> events);
     void load (std::shared_ptr<cremona::Score>);
-    // a player, the index of its engine (an instrument, or the second violin after them), what it plays, and its place in a quartet
-    struct Part { int player = 0; std::shared_ptr<cremona::Score> score; int seat = 0; };
+    // a player, the index of its engine (an instrument, or the second violin after them), what it plays, its place in a quartet and its volume, %, for renderWav
+    struct Part { int player = 0; std::shared_ptr<cremona::Score> score; int seat = 0; double volume = 100; };
     void loadTogether (std::vector<Part>);   // a quartet
     void stop();
     void setHand (bool on) { handMode = on; }
@@ -30,11 +30,12 @@ public:
     void setArticulation (int i);
     void setInstrument (int i);              // the tab of the page
     void setSpace (double percent);          // the room around a quartet
+    void setVolume (int player, double percent);   // of a player in the quartets
     static std::shared_ptr<cremona::Score> makeScore (const juce::var& message);
     // Violin.render of a piece, as the page's Export WAV: 24-bit stereo, a 20 ms fade at the end
     static bool renderWav (const std::vector<Part>&, const std::array<double, NUM_KNOBS>& knobs, double space, double sampleRate,
                            double seconds, const juce::File&);
-    // live.bin: HEADER floats (telemetry frames, samples, sample rate, knobs, articulation, keys held by MIDI, instrument, space),
+    // live.bin: HEADER floats (telemetry frames, samples, sample rate, knobs, articulation, keys held by MIDI, instrument, space, the volumes),
     // then the frames of telemetry, each followed by its player (all those of a quartet, else the instrument), and the sound since the last call
     std::vector<std::byte> live();
     std::atomic<int> editors { 0 };
@@ -75,6 +76,7 @@ private:
 
     std::array<juce::AudioParameterFloat*, 10> knobs {};
     juce::AudioParameterFloat* space;
+    std::vector<juce::AudioParameterFloat*> volumes;   // of the players of a quartet
     juce::AudioParameterBool* human;
     juce::AudioParameterChoice *articulation, *instrument;
 

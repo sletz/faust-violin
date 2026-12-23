@@ -4,6 +4,7 @@
 //   1 and 4, 2 and 3 are mirror images; the power is that of the gain 0.7 on both channels, at 44.1, 48, 96 and 192 kHz;
 // - space: with it, a player without a place still goes through bit for bit; the first reflection of each place comes when the geometry of
 //   the room, worked out here, says; the reverberation lasts 1.5 s, and its two channels are not alike;
+// - volume: 100 % is what goes through bit for bit, 50 % is half of the player and of its room, 0 nothing, and a change makes no click;
 // - taking or leaving a place is a fade: no step larger than the signal's own, and the output is the input again after it.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,11 +16,11 @@ const compiled = { module: new WebAssembly.Module(readFileSync(join(web, "stage.
 let failed = 0; const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${what}`); };
 let seed = 1; const noise = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
 
-// inputs: { player: [L, R] }; seats: [[sample, player, seat], ...]
+// inputs: { player: [L, R] }; seats: [[sample, player, seat], ...], or [sample, player, %, "volume"]
 function render(fs, n, inputs, seats, space = 0) {
   const dsp = new FaustWasmDsp(compiled, fs, B), L = new Float64Array(n), R = new Float64Array(n), todo = seats.slice(); dsp.set("space", space);
   for (let i = 0; i < n; i += B) {
-    while (todo.length && todo[0][0] <= i) { const [, p, s] = todo.shift(); if (dsp.get(`seat${p}`) === undefined) throw new Error("no seat"); dsp.set(`seat${p}`, s); }
+    while (todo.length && todo[0][0] <= i) { const [, p, s, what = "seat"] = todo.shift(); if (dsp.get(what + p) === undefined) throw new Error("no " + what); dsp.set(what + p, s); }
     for (let p = 0; p < PLAYERS; p++) for (let c = 0; c < 2; c++) for (let k = 0; k < B; k++) dsp.input(2 * p + c)[k] = inputs[p]?.[c][i + k] ?? 0;
     dsp.compute(B); L.set(dsp.output(0).subarray(0, B), i); R.set(dsp.output(1).subarray(0, B), i);
   }
@@ -36,6 +37,13 @@ const same = (a, b, from = 0) => a.every((x, i) => i < from || x === b[i]);
   check(!same(fade[0], x[0], N / 4) && same(fade[0], x[0], N / 2 + 2560) && same(fade[1], x[1], N / 2 + 2560), "a place left, in a room: the player goes through bit for bit after 50 ms");
   const slow = Float64Array.from({ length: N }, (_, i) => Math.sin(2 * Math.PI * 110 * i / 48000)), f = render(48000, N, { 2: [slow, slow] }, [[N / 4, 2, 1], [N / 2, 2, 4], [3 * N / 4, 2, 0]]);
   let step = 0; for (const c of f) for (let i = 1; i < N; i++) step = Math.max(step, Math.abs(c[i] - c[i - 1]));
+  const full = render(48000, N, { 1: x }, [[0, 1, 2]], 100), half = render(48000, N, { 1: x }, [[0, 1, 2], [0, 1, 50, "volume"]], 100), none = render(48000, N, { 1: x, 3: y }, [[0, 1, 2], [0, 3, 4], [0, 1, 0, "volume"]]), other = render(48000, N, { 3: y }, [[0, 3, 4], [0, 1, 2]]);
+  const back = render(48000, N, { 0: x }, [[0, 0, 30, "volume"], [N / 4, 0, 100, "volume"]]), tail = 48000 * .9, apart = (a, b, k) => { let m = 0; for (let c = 0; c < 2; c++) for (let i = tail; i < N; i++) m = Math.max(m, Math.abs(a[c][i] - k * b[c][i])); return m; };
+  check(N > tail && same(none[0], other[0], 2560) && same(none[1], other[1], 2560), "volume 0: nothing of the player is left");
+  check(apart(half, full, .5) < 2e-3 && apart(half, full, 1) > .1, `volume 50 %: half of the player and of its room, within ${apart(half, full, .5).toExponential(1)}`);
+  check(!same(back[0], x[0]) && same(back[0], x[0], N / 4 + 2560) && same(back[1], x[1], N / 4 + 2560), "volume back to 100 %: the player goes through bit for bit after 50 ms");
+  const moved = render(48000, N, { 2: [slow, slow] }, [[0, 2, 3], [N / 4, 2, 0, "volume"], [N / 2, 2, 150, "volume"]]); let jump = 0; for (const c of moved) for (let i = 2560; i < N; i++) jump = Math.max(jump, Math.abs(c[i] - c[i - 1]));
+  check(jump < 1.6 * 2 * Math.PI * 110 / 48000, `changing the volume: no click, largest step ${(jump / (2 * Math.PI * 110 / 48000)).toFixed(2)} of the sine's own`);
   check(step < 1.2 * 2 * Math.PI * 110 / 48000, `taking, changing and leaving a place: no click, largest step ${(step / (2 * Math.PI * 110 / 48000)).toFixed(2)} of the sine's own`);
 }
 // band-limited noise, the same in both channels: a sum of sines, whose delay is read on their phases

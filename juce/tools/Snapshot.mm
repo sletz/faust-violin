@@ -345,6 +345,13 @@ int main (int argc, char** argv)
         ask (*e, "[...$('#list').querySelectorAll('button')].find(b => b.textContent.includes('Chaconne')).click(); 1"); loop (400); const auto alone1 = ask (*e, "String($('#space').hidden)");
         ask (*e, "[...$('#list').querySelectorAll('button')].find(b => b.textContent.includes('Maiden')).click(); 1"); loop (400);
         check (room0 == 50 && room1 == 80 && seen == "30 30 false" && alone1 == "true", "the space of the quartet: " + juce::String (room0) + " %, " + juce::String (room1) + " from the page, from the host: " + seen + ", hidden for a solo: " + alone1);
+        // the volume of each player: a slider under it, in the concert view, and a parameter
+        auto level = [&] (int i) { return p.getParameters()[14 + i]; }; auto slider = [&] (int i) { return "document.querySelectorAll('#players input')[" + juce::String (i) + "]"; };
+        const auto levels = [&] { juce::StringArray a; for (int i = 0; i < 5; ++i) a.add (juce::String (level (i)->getCurrentValueAsText().getFloatValue(), 0)); return a.joinIntoString (" "); }; const auto level0 = levels();
+        ask (*e, "{ const s = " + slider (2) + "; s.value = 40; s.oninput(); } 1"); loop (700); const auto level1 = levels();
+        level (4)->setValueNotifyingHost (.2f); loop (700); const auto level2 = ask (*e, slider (1) + ".value + ' ' + " + slider (2) + ".value + ' ' + volumes.map(Math.round).join(' ')");
+        ask (*e, slider (1) + ".ondblclick(); " + slider (2) + ".ondblclick(); 1"); loop (700);
+        check (level0 == "100 100 100 100 100" && level1 == "100 40 100 100 100" && level2 == "30 40 100 40 100 100 30" && levels() == level0, "the volumes of the quartet: the viola at 40 % from the page, " + level1 + ", the second violin at 30 % from the host, " + level2 + ", and back, " + levels());
         ask (*e, "setConcert(false); 1"); loop (700); check (ask (*e, "String(concert.players(0)) + ' ' + (Stage === instrument.view)") == "undefined true", "and back to the instrument of the tab");
         ask (*e, "$('#stop').click(); 1"); loop (3500); peak = 0; loop (300); check (peak < .001f, "Stop stops the four, " + juce::String (peak.load(), 6));
         // the places, on one voice: the difference of level of dsp/stage.dsp, over what the instrument has itself
@@ -360,11 +367,22 @@ int main (int argc, char** argv)
         check (placed, "the four places, from left to right: " + places.joinIntoString (", ") + " dB");
         const auto four = juce::JSON::parse (ask (*e, "JSON.stringify(voices().map(plain))"));
         std::vector<CremonaProcessor::Part> parts; for (auto& v : *four.getArray()) parts.push_back ({ int (v["player"]), CremonaProcessor::makeScore (v), int (v["seat"]) });
+        // the volume of a player in the file: half of it at 50 %, nothing at 0
+        double power[3] = {}; const double percent[] = { 100, 50, 0 };
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto file = dir.getChildFile ("volume.wav"); juce::MemoryBlock data; auto one = parts[0]; one.volume = percent[i];
+            CremonaProcessor::renderWav ({ one }, { 50, 55, 11, 5.6, 20, 85, 25, 30, 0, 75, 100 }, 50, 48000, 4, file);
+            file.loadFileAsData (data); file.deleteFile(); const auto* d = static_cast<const char*> (data.getData());
+            for (size_t k = 44 + 6 * 24000; k + 3 <= data.getSize(); k += 3) { const double x = juce::ByteOrder::littleEndian24Bit (d + k); power[i] += x * x; }
+        }
+        check (std::abs (10 * std::log10 (power[0] / power[1]) - 6.02) < .05 && power[2] == 0, "a player at 50 % in the file: " + juce::String (10 * std::log10 (power[1] / power[0]), 2) + " dB, at 0: " + juce::String (power[2], 0));
         // the same commands with the places and without: other samples in the quartet, the same ones, bit for bit, in what is played alone after it
         std::vector<juce::AudioBuffer<float>> heard[2];
         for (int seats = 0; seats < 2; ++seats)
         {
             CremonaProcessor r; r.setPlayConfigDetails (0, 2, 48000, 512); r.prepareToPlay (48000, 512);
+            if (seats == 1) r.setVolume (0, 30);   // of the violin, which then plays alone: as it is
             auto record = [&] (int blocks) { juce::AudioBuffer<float> all (2, blocks * 512), b (2, 512); juce::MidiBuffer none; for (int i = 0; i < blocks; ++i) { r.processBlock (b, none); for (int c = 0; c < 2; ++c) all.copyFrom (c, i * 512, b, c, 0, 512); } heard[seats].push_back (all); };
             auto now = parts; if (seats == 0) for (auto& v : now) v.seat = 0;
             r.loadTogether (now); play (r, 100); record (200);

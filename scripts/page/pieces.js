@@ -108,6 +108,63 @@ const FUGUE9 = {
     bb2~ c3 bb2~ a2 g2~ | a2 bb2~ a2 g2~ a2 g2~ f#2 e2~ | f#2:8 r:4 f#3 | g3 eb3 c3 d3 | g2 r r:8 | r:4 f3 eb3 d3 | c3 r r:8 | r:2 e3 f3 g3~ a3 f3 g3 a3~ | bb3:4 r
     r:8 | r:2 g3 f3 e3~ d3 f3 e3 d3~ | c#3:4 e3 c#3 a2 | !0.86 d3 c3 bb2:8 | a2 r:4 a2 | bb2:24 | r:2 e3 f3 g3~ | a2 e3 a3 g3~ f3:4 e3 | d3:8 r:4 c#3 | d3:8 r:4 a2 |
     bb2:8 r:4 c3 | bb2:2 c3~ bb2 a2~ bb2 a2~ g2 f2~ | !1 e2:4.117 e3:4.35 f3:4.583 g3:4.817 | a3:5.05 g3:5.283 a3:5.517 a2:5.75 | d3:33.333` };
+// The Fugue in C minor of The Well-Tempered Clavier, Book I (BWV 847), all 31 bars at the pitch written: the notes of the Open Well-Tempered
+// Clavier (CC0, MuseScore edition by Olivier Miquel, 2015), each of its three voices to one player, the chords of the end in double stops. The bass plays
+// the last theme with the cello, then the low C of the pedal. The dynamics, the slurs of two notes and the slowing down of the last bar are added;
+// /0, /1 and /2 keep an open string and the lower note slurred to it on one string, where the second speaks at once.
+const FUGUE2 = {
+  violin: `r:34 !1.05 g5:1 f#5~ g5:2 c5 eb5 g5:1 f#5~ g5:2 a5 d5 g5:1 f#5~ g5:2 a5 c5:1 d5~ eb5:4 d5:1 c5~ !0.84 bb4:2 eb5:1 d5~ eb5:2 g4 ab4 f5:1 eb5~ f5:2 a4 bb4 g5:1 f5~
+    g5:2 b4 c5 d5:1 eb5~ f5:6 eb5:1 d5~ c5 bb4~ ab4 g4~ f4:2 ab5 g5 f5 eb5 d5 eb5 f5 b4 c5 d5 b4 c5 g5:1 f#5~ g5:2 d5 eb5:4 r:2 e5 f5 f5:1 e5~ f5:2 c5 d5:4 r:2 d5
+    eb5 !1.05 eb5:1 d5~ eb5:2 bb4 c5 eb5:1 d5~ eb5:2 f5 bb4 eb5:1 d5~ eb5:2 f5 ab4:1 bb4~ c5:4 bb4:1 ab4~ !0.84 g4 eb4~ f4 g4~ ab4 bb4~ c5 d5~ eb5 d5~ c5 d5~ eb5 f5~
+    g5 a5~ bb5 f4 g4 ab4~ bb4 c5~ d5 e5~ f5 eb5~ d5 eb5~ f5 g5~ a5 b5~ c6:2 b5:1 a5~ g5 f5~ eb5 d5~ c5:2 eb5 d5 c5 bb4 a4 bb4 c5 f#4 g4 a4 f#4 g4 d5:1 c5~ d5:2 r:4
+    e5:1/2 d5~/2 e5:2 r:4 f#5:1 e5~ f#5:2 r:4 g4:1 f4~ g4:2 r:4 a4:1/1 g4~/1 a4:2 r:4 b4:1 a4~ b4:2 r:4 !1.05 c5:1 b4~ c5:2 g4 ab4 c5:1 b4~ c5:2 d5 g4 c5:1 b4~ c5:2
+    d5 f4:1 g4~ ab4:4 g4:1 f4~ !0.84 eb4:2 c5:1 b4~ c5:2 g4 ab4:4 r:2 a4 bb4 bb4:1 a4~ bb4:2 f4 g4:4 r:2 g4:4 ab4:1 bb4~ c5 b4~ c5 ab4~ f4:10 d5:1 c5~ d5:2 f4 eb4
+    eb5:1 d5~ eb5:2 g4 f4 f5:1 eb5~ f5:2 ab4 g4:1 f5 eb5 d5~ c5 b4~ a4/1 g4~/1 c5:2 f5 eb5 d5 r ab4 g4 f4 g4 f4:1 eb4~ f4:2 d4 ab4 g4 r a4 !0.92 b4 c5 f4:1 eb4~ d4/0
+    c4~/0 c4:2 !1.12 c5:1 b4~ c5:2 g4 ab4 c5:1 b4~ c5:2 b4+d5 g4 c5:1 b4~ c5:2 d5 f4:1.017 g4:1.053~ ab4:4.56 g4:1.228 f4:1.262~ !1.1 e4:15.2`,
+  viola: `r:2 !1.05 c5:1 b4~ c5:2 g4 ab4 c5:1 b4~ c5:2 d5 g4 c5:1 b4~ c5:2 d5 f4:1 g4~ ab4:4 g4:1 f4~ !0.84 eb4 c5 b4 a4~ g4 f4~ eb4 d4~ c4:2 eb5 d5 c5 bb4 a4 bb4 c5 f#4 g4 a4
+    f#4 g4:4 r:1 c4 d4 eb4~ f4 g4~ ab4:3 d4:1 eb4 f4~ g4 a4~ bb4:3 eb4:1 f4 g4~ ab4 g4~ f4 eb4~ d4:2 c5:1 b4~ c5:4 r:6 f5:2 eb5 d5 r ab4 g4 f4 g4 f4:1 eb4~ f4:2 d4
+    g4:4 r:2 b4 c5 c5:1 b4~ c5:2 g4 ab4:4 r:2 a4 bb4 bb4:1 a4~ bb4:2 f4 g4:4 r:2 g4 ab4 ab4 g4 f4 r ab3 bb3 c4 r ab3:1 g3~ ab3:2 f3 bb3 c4 bb3 ab3 bb3 g3 f3 eb3 f3
+    c#4 c4 bb3 c4 ab3 g3 f3 g3 !1.05 g4:1 f#4~ g4:2 c4 eb4 g4:1 f#4~ g4:2 a4 d4 g4:1 f#4~ g4:2 a4 c4:1 d4~ eb4:4 d4:1/1 c4~/1 !0.84 bb3:2 r:3 d4:1 e4 f#4~ g4 a4~
+    bb4:3 e4:1 f4 g4~ a4 bb4~ c5:3 f#4:1 g4 a4~ bb4:2 eb4:1 d4~ eb4:2 g3 ab3 f4:1 eb4~ f4:2 a3 bb3 g4:1 f4~ g4:2 b3 c4:1 f4~ eb4 d4~ c4 bb3~ ab3 g3~ f3:2 ab4 g4 f4
+    eb4 d4 eb4 f4 b3 c4 d4 b3 c4:4 r:2 e4 f4 f4:1 e4~ f4:2 c4 d4:4 r:2 d4 eb4 eb4:1 d4~ eb4:2 bb3 c4:10 d4:1 eb4~ f4 eb4~ f4 d4~ b3:2 r:4 b3:2 c4 r:4 eb4:2 d4 r:4 f4
+    r f4:2 eb4 ab4 g4 f4 eb4 d4 eb4 f4 b3 c4 d4 b3 b3 c4 r c4 !0.92 f4:1 d4~ eb4 c4:3 b3:2 c4:4 r:2 e4 f4:4 r:2 f4+ab4 f4 eb4:1 d4~ eb4:2 f4+ab4 b3+d4:2.07 r:2.21
+    b3+d4:2.35 r:2.49 !1.1 g3+c4:15.2`,
+  cello: `r:98 !1.05 c4:1 b3~ c4:2 g3 ab3 c4:1 b3~ c4:2 d4 g3 c4:1 b3~ c4:2 d4 f3:1 g3~ ab3:4 g3:1 f3~ !0.84 eb3 c4 b3 a3~ g3 f3~ eb3 d3~ c3 d3~ eb3 d3~ c3 bb2~ ab2 g2~ f2 bb3
+    ab3 g3~ f3 eb3~ d3/1 c3~/1 bb2 c3~ d3/1 c3~/1 bb2 ab2~ g2/0 f2~/0 eb2 ab3 g3 f3~ eb3 c#3~ c3 bb2~ ab2:2 c4 bb3 ab3 g3 f3 g3 ab3 d3 eb3 f3 d3 eb3 ab3 g3 f3 g3 eb3
+    d3 c3 d3 bb3 ab3 g3 ab3 f3 eb3 d3 eb3 r:8 c3:2 bb2 a2 r eb3 d3 c3 d3 c3:1 bb2~ c3:2 d3 g2 bb3:1 a3~ bb3:2 d3 eb3 c4:1 bb3~ c4:2 e3 f3 d4:1 c4~ d4:2 f#3 g3:4 r:1
+    g2 a2 b2~ c3 d3~ eb3:3 a2:1 bb2 c3~ d3 eb3~ f3:3 b2:1 c3 d3~ eb3:2 r:4 e3:2 f3 f2 eb2 d2 r ab2 g2 f2 g2 f2:1 eb2~ f2:2 g2 c3:1 d3~ eb3 d3~ c3 bb2~ ab2 g2~ f2 bb3
+    ab3 g3~ f3 eb3~ d3/1 c3~/1 bb2 c3~ d3/1 c3~/1 bb2 ab2~ g2/0 f2~/0 eb2 ab3 g3 f3~ eb3 d3~ c3 bb2~ ab2 bb2~ c3 bb2~ ab2 g2~ f2 eb2~ d2 g3 f3 eb3~ d3/1 c3~/1 b2 a2~
+    g2:4 r:5 g2:1 a2 b2~ c3 d3~ eb3 f3~ g3 f3~ ab3 g3~ f3 eb3~ d3/1 c3~/1 b2:2 !1.05 c3:1 b2~ c3:2 g2 ab2 c3:1 b2~ c3:2 d3 g2 c3:1 b2~ c3:2 d3 f2:1 g2~ ab2:4 g2:1/0
+    f2~/0 !0.84 eb2:4 r:2 eb3 !0.92 d3 c3 g3 g2 !0.95 c3:16 c3:17.12 !1.1 c3:15.2`,
+  bass: `r:410 !0.95 c3:1 b2~ c3:2~ g2 ab2 c3:1 b2~ c3:2~ d3 g2 c3:1 b2~ c3:2~ d3 f2:1 g2~ ab2:4 g2:1/2 f2~/2 !0.84 eb2:4 r:2 eb3 !0.92 d3 c3 g3 g2 !0.95 c2:8 c2:16 c2:24.32` };
+// The Fugue in G minor of the same book (BWV 861), all 34 bars at the pitch written, from the same edition: its four voices, one to each player.
+const FUGUE16 = {
+  violin: `r:26 !1.04 g4:2 bb4 d4 c#4:4 d4 r:2 e4:1 f4~ g4:2 f4:1 e4~ f4:2 g4:1 a4~ bb4:2 a4:1/1 g4~/1 !0.82 a4:2 bb4:1 c5~ d5:2 c5:1 bb4~ c5:4 bb4 a4:2 d5:1 c5~ bb4:2 c5:1 d5~
+    eb5:2 c5 a4 f#5 g5:4 r:6 e4:2 a4 f4 d4:4 c#4:2 e4:4 d4:2 g4:5 f#4:1 g4 a4~ bb4:8 a4:5 d4:1 e4 f#4~ g4:6 f#4:1 g4~ a4:2 g4:1 f#4~ g4:6 c5:2 f4 g4:1 a4~ bb4:8 a4:4
+    bb4 r:46 !1.04 c5:2 d5 f4 e4:4 f4 r:2 g4:1 a4~ bb4:2 a4:1/1 g4~/1 a4:2 bb4:1 c5~ d5:2 c5:1 bb4~ !0.82 c5:2 d5:1 c5~ bb4:2 c5:1 d5~ eb5:2 f5:1 eb5~ d5:2 eb5:1 f5~
+    g5:2 eb5 c5 a5 bb5 r:8 g5:1 ab5~ bb5:2 ab5:1 g5~ ab5:2 ab5:1 g5~ f5:2 g5:1 ab5~ d5:2 g5:4 f5:1 eb5~ d5:6 c5:1 b4~ c5:4 b4:2 d5 g4 !1.04 g5 ab5 c5 b4:4 c5 r:2
+    d5:1 eb5~ f5:2 eb5:1 d5~ eb5 d5~ eb5 f5~ g5:2 r:4 !0.82 d5:1 c5~ bb4:2 c5:1 d5~ eb5 d5~ c5 bb4~ a4:2 f#5 g5 r:3 d5:1 c5 bb4~ a4:5 bb4:1 c5 d5~ g4:5 bb4:1 ab4 g4~
+    f4:5 g4:1 ab4 bb4~ eb4:5 g4:1 f4 eb4~ d4:5 d4:1 e4 f#4~ g4:5 bb4:1 a4/1 g4~/1 !0.9 f#4:2 !1.1 d5 eb5 g4 f#4:4 g4 r:2 a4:1 bb4~ c5:2 bb4:1 a4~ d5:2 r:16 !0.9 d5:1
+    eb5~ f5:2 eb5:1 d5~ eb5:5 d5:1 c5 bb4~ a4:4 r:2 eb5:1 d5~ c5:2 d5:1 eb5~ d5:2 e5:1 f#5~ g5:2 f#5:1 g5~ a5:6 d5:2 g5 f5 eb5 d5 c5 bb4 a4:9.12 !1.08 g4:15.2`,
+  viola: `r:2 !1.04 d4 eb4 g3 f#3:4 g3 r:2 a3:1 bb3~ c4:2 bb3:1 a3~ bb3:4 g3 r:2 !0.82 a3:1 g3~ f3:2 g3:1 a3~ bb3:2 g3 e3 c#4 d4:6 e4:2 f4 e4 f4 g4 a4 g4:1 f#4~ g4:2 c#4 d4
+    a4:4 g4:1 f#4~ g4:4 f#4:2 a4 d5:4 r:86 !1.04 f4:2 g4 bb3 a3:4 bb3 r:2 c4:1 d4~ eb4:2 d4:1/1 c4~/1 d4 e4~ d4 e4~ f4:2 e4:1 d4~ !0.82 g4:6 f4:1 e4~ f4:4 e4:2 bb4:4
+    a4 g4:1 a4~ bb4:2 a4:1/2 g4~/2 a4:6 g4:1 f4~ e4:2 c4:4 d4:1 eb4~ f4:3 g4:1 a4:4 g4 r:2 !1.04 c5 d5 f4 eb4:4 f4 r:2 f4:1 g4~ ab4:2 g4:1 f4~ g4:2 r:8 !0.82 f5:1
+    eb5~ d5:2 eb5:1 f5~ b4:2 eb5:1 d5~ c5:2 d5:1 eb5~ f4:2 g4:1 f4~ eb4:2 f4:1 g4~ ab4:2 f4 d4 b4 c5:4 r:2 eb4 d4 eb4:1 f4~ g4:2 a4:1 b4~ c5:2 b4:1 c5~ d5:2 g4:4
+    c5:1 d5~ eb5:2 g4 f#4:4 g4:6 a4:1 bb4~ c5:2 bb4:1 a4~ bb4 d4 e4 f#4~ g4:5 g4:1 f4 eb4~ d4:5 bb3:1 c4 d4~ eb4:5 eb4:1 d4/1 c4~/1 bb3:5 g3:1 a3 b3~ c4:5 c4:1 bb3
+    a3~ g3:5 g3:1 a3 bb3~ c4:2 c#4 !0.9 d4:4 r:6 d5:1 c5~ bb4:2 c5:1 d5~ eb5:2 d5 c5 eb5 a4 r:8 f#4:1 g4~ a4:2 g4:1 f#4~ g4:16 r:2 !1.1 d5 eb5 g4 f#4:4 g4 r:2 a4:1
+    bb4~ c5:2 bb4:1 a4~ bb4:6 g4+b4:2 !0.9 a4+c5 r d4+g4 r eb4+g4:4.28 d4+f#4:4.84 !1.08 d4+g4:15.2`,
+  cello: `r:90 !1.04 g3:2 bb3 d3 c#3:4 d3 r:2 e3:1 f3~ g3:2 f3:1 e3~ f3:2 g3:1 a3~ bb3:2 a3:1/2 g3~/2 !0.82 a3:2 bb3:1 c4~ d4:2 c4:1 bb3~ c4:12 bb3:2 eb4 a3:1 bb3~ a3 bb3~
+    c4:2 bb3:1 a3~ bb3:2 c4:1 d4~ eb4:8 d4:4 c4:8 d4:4 r:6 f3:1 eb3~ d3:2 eb3:1 f3~ g3:2 eb3 c3 a3 bb3:10 c4:1 bb3~ a3:2 bb3:1 c4~ d4:2 bb3 g3 e4 f4:3 eb4:1 d4:4
+    c4:6 d4:1 c4~ bb3:8 a3:4 r:1 bb3 c4 d4~ eb4:2 f4:1 eb4~ d4:2 g3:4 f3:2 bb3 ab3 g3:4 a3:2 c4 f3 r:160 !1.1 d4:2 eb4 g3 f#3:4 g3 r:2 a3:1 bb3~ c4:2 bb3:1 a3~
+    bb3:10 !0.9 b3:1 a3~ g3:2 a3:1 b3~ c4:4 r:30 !1.1 d4:2 eb4 g3 f#3:4 g3 r:2.07 a3:1.088 bb3:1.122~ c4:2.35 bb3:1.227 a3:1.263~ !1.08 b3:15.2`,
+  bass: `r:66 !1.04 d3:2 eb3 g2 f#2:4 g2 r:2 a2:1 bb2~ c3:2~ bb2:1 a2~ bb2:4 g2 r:2 !0.82 a2:1 g2~ f2:2~ g2:1 a2~ bb2:2~ g2 e2 c#3 d3:16 e3:2 a3:1 g3~ f#3:2~ g3:1 a3~ bb2:2
+    c3:1 d3~ eb3:2~ d3:1 c3~ d3:8 g2:6 a2:2 bb2 f3 g3 d3 eb3 d3:1 eb3~ f3:2~ f2 bb2:4 r:22 !1.04 bb2:2 d3 f2 e2:4 f2 r:2 g2:1 a2~ bb2:2~ a2:1 g2~ a2:4 bb2 r:2 !0.82
+    c3:1 bb2~ a2:2~ bb2:1 c3~ d3:2~ bb2 g2 e3 f3:10 !1.04 f3:2 g3 bb2 a2:4 bb2 r:2 c3:1 d3~ eb3:2~ d3:1 c3~ d3:2~ c3:1 bb2~ c3:2~ d3 !0.82 eb3 d3:1 c3~ d3:2~ e3 f3
+    f2:1 g2~ ab2:2~ g2:1/2 f2~/2 g2:2 !1.04 g3 ab3 c3 b2:4 c3 r:2 d3:1 eb3~ f3:2~ eb3:1 d3~ eb3:2~ e3 f3 f#3 !0.82 g3:1 ab3~ g3 f3~ eb3:2~ f3:1 g3~ ab3:2~ f3 d3 b3
+    c4:5 d4:1 c4 bb3~ a3 d3 c3 d3~ eb3 d3~ c3 bb2~ a2:2~ c3 d3 d2 g2 g3:1 a3~ bb3:2~ a3:1 g3~ d4:2 d3:1 eb3~ f3:2~ eb3:1 d3~ eb2:2 eb3:1 f3~ g3:2~ f3:1 eb3~ bb3:2
+    bb2:1 c3~ d3:2~ c3:1 bb2~ c2:2 c3:1 d3~ eb3:2~ d3:1 c3~ g3:2 g2:1 a2~ bb2:2~ a2:1 g2~ eb3:8 !0.9 d3:4 r:14 d3:2 eb3 g2 f#2:4 a2 d2:2 d3:1 c3~ bb2:2~ c3:1 d3~
+    eb3:10 eb3:1 d3~ c3:2~ d3:1 eb3~ f#2:2 a2:1 g2~ f#2:2~ g2:1 a2~ d2:2 d3:1 c3~ bb2:2~ c3:1 d3~ eb3:2~ c3 a2 f#3 g3 f3 eb3 d3 c3 bb2 a2 g2 c3:2.07 a2:2.21 d3:2.35
+    d2:2.49 !1.08 g2:15.2` };
 // The Air of the third Suite, its four parts at the pitch written, once through with the second ending: bars 1 to 5 and 7 to 19. The notes are
 // those of the Mutopia Project's arrangement for four trombones (Mutopia-2008/10/28-461, CC0), which has all of Bach's: each part is put
 // together again from the players it goes through, with three notes corrected from Mutopia-2008/10/28-1534 (CC0). The trills are left out; the
@@ -364,6 +421,8 @@ const ALLEGRO = {
 const QUARTETS = [
   { id: 'contrapunctus', title: 'Contrapunctus I', by: 'J. S. Bach', note: 'The Art of Fugue, by violin, viola, cello and bass. Bow and fingers follow a real quartet, measured note by note.', bpm: 116, phrase: 64, vib: .7, parts: FUGUE },
   { id: 'contrapunctus9', title: 'Contrapunctus IX', by: 'J. S. Bach', note: 'The Art of Fugue, a running theme around the one of the first, by violin, viola, cello and bass.', bpm: 184, phrase: 64, vib: .6, parts: FUGUE9 },
+  { id: 'fugue2', title: 'Fugue in C minor', by: 'J. S. Bach', note: 'The Well-Tempered Clavier, Book I: three voices for viola, violin and cello, as they come in, and the bass for the last theme.', bpm: 76, phrase: 64, vib: .5, parts: FUGUE2 },
+  { id: 'fugue16', title: 'Fugue in G minor', by: 'J. S. Bach', note: 'The Well-Tempered Clavier, Book I: four voices for viola, violin, bass and cello, as they come in.', bpm: 66, phrase: 64, vib: .6, parts: FUGUE16 },
   { id: 'air', title: 'Air', by: 'J. S. Bach', note: 'Orchestral Suite No. 3, by two violins, viola and cello. Its phrasing is that of two real players, its vibratos those of string players.', bpm: 32, phrase: 32, vib: .85, parts: AIR },
   { id: 'maiden', title: 'Death and the Maiden', by: 'F. Schubert', note: 'Quartet D. 810, the theme of the Andante, for two violins, viola and cello.', bpm: 92, phrase: 64, vib: .6, parts: MAIDEN },
   { id: 'romanze', title: 'Romanze', by: 'J. Brahms', note: 'Quartet Op. 51 No. 1, the opening and the close, for two violins, viola and cello.', bpm: 52, phrase: 48, vib: .9, parts: ROMANZE },

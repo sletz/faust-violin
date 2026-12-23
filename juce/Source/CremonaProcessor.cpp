@@ -43,6 +43,13 @@ CremonaProcessor::CremonaProcessor()
     juce::StringArray names; for (auto& i : INSTRUMENT) names.add (i.name);
     addParameter (instrument = new juce::AudioParameterChoice ({ "instrument", 1 }, "Instrument", names, 0));
     addParameter (space = new juce::AudioParameterFloat ({ "space", 1 }, "Quartet space", { 0.0f, 100.0f }, 50.0f, juce::AudioParameterFloatAttributes().withLabel ("%")));
+    // new in 0.6.0, hence the 2: the AU sorts its parameters by this number, and those of 0.5.0 keep their places
+    for (int i = 0; i < NUM_PLAYERS; ++i)
+    {
+        const juce::String who = i < NUM_INSTRUMENTS ? juce::String (INSTRUMENT[i].name).toLowerCase() : juce::String ("second violin");
+        volumes.push_back (new juce::AudioParameterFloat ({ "volume_" + who.replaceCharacter (' ', '_'), 2 }, "Quartet " + who + " volume", { 0.0f, 150.0f }, 100.0f, juce::AudioParameterFloatAttributes().withLabel ("%")));
+        addParameter (volumes.back());
+    }
     commands.reserve (1024); running.reserve (1024);
     startTimerHz (30);
 }
@@ -61,7 +68,7 @@ void CremonaProcessor::loadTogether (std::vector<Part> parts)
 {
     std::array<Command, size_t (NUM_PLAYERS)> voice;   // no score: that player stops
     for (int i = 0; i < NUM_PLAYERS; ++i) { voice[size_t (i)].type = LOAD_VOICE; voice[size_t (i)].instrument = i; }
-    for (auto& [player, s, seat] : parts)
+    for (auto& [player, s, seat, volume] : parts)
     {
         if (player < 0 || player >= NUM_PLAYERS) return;
         scores.push_back (s); voice[size_t (player)].score = s; voice[size_t (player)].a[0] = juce::jlimit (0, 4, seat);
@@ -79,6 +86,7 @@ void CremonaProcessor::setKnob (int i, double v)
 void CremonaProcessor::setArticulation (int i) { set (*articulation, float (i)); }
 void CremonaProcessor::setInstrument (int i) { set (*instrument, float (i)); }
 void CremonaProcessor::setSpace (double v) { set (*space, float (v)); }
+void CremonaProcessor::setVolume (int player, double v) { if (player >= 0 && player < NUM_PLAYERS) set (*volumes[size_t (player)], float (v)); }
 
 std::shared_ptr<Score> CremonaProcessor::makeScore (const juce::var& m)
 {
@@ -96,10 +104,10 @@ std::shared_ptr<Score> CremonaProcessor::makeScore (const juce::var& m)
 bool CremonaProcessor::renderWav (const std::vector<Part>& parts, const std::array<double, NUM_KNOBS>& p, double room, double sr, double seconds, const juce::File& file)
 {
     std::vector<std::pair<size_t, std::unique_ptr<Engine>>> players; Stage scene (sr); scene.space (juce::jlimit (0.0, 100.0, room));
-    for (auto& [player, score, seat] : parts)
+    for (auto& [player, score, seat, volume] : parts)
     {
         if (player < 0 || player >= NUM_PLAYERS) return false;
-        scene.seat (player, juce::jlimit (0, 4, seat));
+        scene.seat (player, juce::jlimit (0, 4, seat)); if (seat > 0) scene.volume (player, juce::jlimit (0.0, 150.0, volume));
         players.push_back ({ size_t (player), std::make_unique<Engine> (sr, instrumentOf (player)) });
         players.back().second->setParams (p.data()); players.back().second->load (score, 0);
     }
@@ -131,6 +139,7 @@ std::vector<std::byte> CremonaProcessor::live()
     const int keys = numHeldShown; f[15] = float (keys);
     for (int i = 0; i < keys; ++i) f[size_t (16 + i)] = float (heldShown[size_t (i)].load());
     f[32] = float (instrument->getIndex()); f[33] = space->get();
+    for (size_t i = 0; i < volumes.size(); ++i) f[34 + i] = volumes[i]->get();
     auto take = [&f] (juce::AbstractFifo& fifo, const std::vector<float>& data, int width)
     {
         const auto r = fifo.read (fifo.getNumReady());
@@ -287,6 +296,8 @@ void CremonaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             if (&e == engine || ! e.idle()) e.render (l.data(), r.data(), m, post && watched (p));
             else { std::fill_n (l.begin(), m, 0.0f); std::fill_n (r.begin(), m, 0.0f); }
         }
+        // who plays alone is heard as it is; after a quartet the others keep their volume, for their strings still ring
+        for (int p = 0; p < NUM_PLAYERS; ++p) stage->volume (p, p == playing && stage->empty() ? 100.0 : double (volumes[size_t (p)]->get()));
         stage->render (in, L, R, m);
         if ((wait -= m) <= 0)
         {

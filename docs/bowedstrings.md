@@ -722,8 +722,10 @@ quartetStage_test = os.osc(440), os.osc(440), os.osc(220), os.osc(220) : bw.quar
 
 ### `(bw.)quartetStage_ui`
 
-`quartetStage` with its user interface: `space`, in %, and one number `seat<p>` per player,
-`p` from 0, 0 for no place.
+`quartetStage` with its user interface: `space`, in %, and for each player, `p` from 0, a number
+`seat<p>`, 0 for no place, and `volume<p>`, in %, of what is heard of the player, its part of the room
+included. At 100 % a player is unchanged, bit for bit; another volume is reached in 50 ms at most
+for each 100 %.
 
 #### Usage
 
