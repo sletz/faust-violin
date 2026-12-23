@@ -26,11 +26,12 @@ registerProcessor("cremona", class extends AudioWorkletProcessor {
 });
 
 // The places of the players of a quartet (dsp/stage.dsp): one stereo input per player, in the order of the page's `everyone`.
-// The message { seats } gives their places: 0 none, 1 to 4 from left to right, null as it is; { space } how much of the room is heard, %.
+// The message { seats } gives their places: 0 none, 1 to 4 from left to right, null as it is; { space } how much of the room is heard, %;
+// { volumes } how much of each player, %.
 registerProcessor("cremona-stage", class extends AudioWorkletProcessor {
   constructor({ processorOptions: o }) {
     super(); this.dsp = new FaustWasmDsp({ module: o.module, json: o.json }, sampleRate, 128);
-    const take = ({ seats, space }) => { seats?.forEach((s, p) => { if (s !== null) this.dsp.set(`seat${p}`, s); }); if (space !== undefined) this.dsp.set("space", space); };
+    const take = ({ seats, space, volumes }) => { seats?.forEach((s, p) => { if (s !== null) this.dsp.set(`seat${p}`, s); }); if (space !== undefined) this.dsp.set("space", space); volumes?.forEach((v, p) => this.dsp.set(`volume${p}`, v)); };
     take(o); this.port.onmessage = ({ data }) => take(data);
   }
   process(inputs, [out]) {
