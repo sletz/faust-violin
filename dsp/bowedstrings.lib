@@ -1647,5 +1647,5 @@ with {
 // ```
 //------------------------------------------------------
 declare quartetStage_ui license "MIT";
-quartetStage_ui(N) = par(p, N, par(c, 2, *(volume(p)))) : quartetStage(hslider("space[unit:%]", 50, 0, 100, 1) * 0.01, par(p, N, nentry("seat%p", 0, 0, 4, 1)))
+quartetStage_ui(N) = par(p, N, par(c, 2, *(volume(p)))) : quartetStage(hslider("space[unit:%]", 60, 0, 100, 1) * 0.01, par(p, N, nentry("seat%p", 0, 0, 4, 1)))
 with { volume(p) = 1 + (nentry("volume%p[unit:%]", 100, 0, 150, 1) * 0.01 - 1 : ba.ramp(int(0.05 * ma.SR))); };   // the ramp ends on exactly 0 at 100 %

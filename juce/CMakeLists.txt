@@ -82,7 +82,8 @@ if(APPLE)
     target_sources(CremonaSnapshot PRIVATE ${CREMONA_SOURCES} tools/Snapshot.mm)
     target_include_directories(CremonaSnapshot PRIVATE ${CREMONA_INCLUDES})
     target_compile_definitions(CremonaSnapshot PRIVATE ${CREMONA_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1
-        JucePlugin_Name="Faust Cremona" JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0)
+        JucePlugin_Name="Faust Cremona" JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
+        CREMONA_VERSION="${PROJECT_VERSION}")
     target_link_libraries(CremonaSnapshot PRIVATE CremonaPage juce::juce_audio_utils juce::juce_gui_extra
         juce::juce_recommended_config_flags "-framework WebKit" "-framework AppKit")
 endif()

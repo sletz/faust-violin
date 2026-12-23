@@ -6,6 +6,10 @@
   instrument in the concert view, which shows when the mouse is there, and a
   double click for 100 %. *Export WAV* follows them. A player alone is heard as
   before.
+- **One room at a time**: a quartet is heard in *Space* alone, which starts at 60 %
+  instead of 50. *Reverb*, the hall of the original, is for who plays alone, and
+  its slider and knob step aside for a quartet. There is as much room as before,
+  and the players are no longer each in a small hall inside the common one.
 - **Two fugues of Bach** from *The Well-Tempered Clavier*, Book I, for violin,
   viola, cello and bass, which makes twelve quartets: the *Fugue in C minor*
   (BWV 847), whose three voices are joined by the bass for the last theme, and the
@@ -13,6 +17,7 @@
 - **Plugin**: the volumes are five new parameters for the host, *Quartet violin
   volume* to *Quartet second violin volume*. They come after those of 0.5.0, and a
   project saved with 0.5.0 opens with the five at 100 %.
+- **The version** is shown under the title, in the page and in the plugin.
 - **Library**: `quartetStage_ui` has a control `volume<p>` for each player. The
   sound of the four instruments has not changed.
 

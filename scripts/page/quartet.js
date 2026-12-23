@@ -1,12 +1,15 @@
-// ── The hall. The concert view, which hides the knobs, has a slider for the reverb of the players, and for a quartet one for the room
-// around the four (space, dsp/stage.dsp). ──
+// ── The hall. The concert view, which hides the knobs, has a slider for the reverb of who plays alone, or for the room around a quartet
+// (space, dsp/stage.dsp): one or the other, and the knob Reverb fades meanwhile. ──
 let setSpace = v => { space = v; mix?.port.postMessage({ space }); };
 const hall = (() => {
-  const REVERB = 8, input = { reverb: $('#reverb input'), space: $('#space input') }, seen = {};
-  input.reverb.oninput = () => setParam(REVERB, +input.reverb.value); input.space.oninput = () => setSpace(+input.space.value);
+  const knob = knobs[HALL], title = knob.title, input = { reverb: $('#reverb input'), space: $('#space input') }, seen = {};
+  input.reverb.oninput = () => setParam(HALL, +input.reverb.value); input.space.oninput = () => setSpace(+input.space.value);
   for (const i of Object.values(input)) i.onchange = () => i.blur(); // the letters are the keys of the piano
   const show = (name, v) => { if (seen[name] === v) return; seen[name] = v; input[name].value = v; $(`#${name} output`).textContent = `${Math.round(v)}%`; };
-  return { show() { show('reverb', params[REVERB]); show('space', space); $('#space').hidden = !selected?.ensemble; } };
+  return { show() {
+    const four = !!selected?.ensemble; show('reverb', params[HALL]); show('space', space); if (seen.four === four) return; seen.four = four;
+    $('#space').hidden = !four; $('#reverb').hidden = four; knob.classList.toggle('off', four); knob.title = four ? 'For who plays alone. The room of a quartet is Space, in the concert view' : title;
+  } };
 })();
 
 // ── The concert view of a quartet: its four players in one picture, from left to right in the places they have in the sound (dsp/stage.dsp).

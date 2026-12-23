@@ -337,7 +337,7 @@ without a place goes through it bit for bit: what is played alone sounds as
 before.
 
 *The room.* The same program puts a room around the four, in the measure of
-its control *Space* (0 to 100 %, 50 at the start): the seven first reflections
+its control *Space* (0 to 100 %, 60 at the start): the seven first reflections
 of each place, on the side walls, the wall behind the players and the one
 behind the listener, at the times and from the sides that the geometry of a
 room 13 m wide gives (the first after 17 to 24 ms), then a reverberation
@@ -345,8 +345,8 @@ common to the four, `re.zita_rev1_stereo` with a decay of 1.5 s. The players
 step back meanwhile, by 3 dB at 100 %, where the room is 1.5 to 2.4 dB over
 the direct sound of an impulse. In the mix of the quartets, the correlation of
 the two channels goes from about 0.4 without the room to 0.2 at 100 %. At 0,
-only the places are left. The slider is in the concert view, beside *Reverb*,
-for a quartet only; in the plugin it is the parameter *Quartet space*.
+only the places are left. The slider is in the concert view, in the place
+of *Reverb*, for a quartet only; in the plugin it is the parameter *Quartet space*.
 
 *The volumes.* In the concert view, a slider under each player sets how much of
 it is heard, its part of the room included: 0 to 150 %, 100 at the start, which
@@ -372,13 +372,20 @@ the plugin. It is the 3D view of the original, with several instruments in one
 room. Their sizes are between the real ones and equal ones: a violin beside a
 cello would be half as long.
 
-*The hall.* Every piece starts with 12 % of *Reverb*, where the original has
-none: a choice of the page and of the plugin, the default of the Faust
-programs stays 0, and so does the setting of the checks. It is the hall of the
-original, one for each player. The concert view, which hides the knobs, has a
-slider for it beside *Show controls*. With 12 % and the room at 50 %, the
-peaks of the twelve quartets are between 0.57 and 0.73 of full scale, 0.88 for
-Contrapunctus I, and up to 0.88 with the room at 100 %.
+*The hall.* There is one room at a time. Who plays alone has the hall of the
+original, *Reverb*, which starts at 12 % where the original has none: a choice
+of the page and of the plugin, the default of the Faust programs stays 0, and
+so does the setting of the checks. A quartet has *Space* and not *Reverb*,
+which would put each player in a small hall of its own inside the common room:
+the hosts lower it to 0.02 %, 55 dB below, while a quartet plays, and give it
+back to what is played alone after it. It is not switched off, because the
+program would then keep the end of an old piece and let it out at the start of
+the next one. The concert view, which hides the knobs, has the slider of the
+room in use beside *Show controls*, and the knob *Reverb* fades when a quartet
+is chosen. *Space* alone at 60 % is as much room as *Space* at 50 % and
+*Reverb* at 12 % were together, 3 dB below the direct sound in the *Fugue in G
+minor*. The peaks of the twelve quartets are between 0.58 and 0.79 of full
+scale, 0.87 for Contrapunctus I, and up to 0.88 with the room at 100 %.
 
 ## How a piece is played
 
@@ -754,7 +761,7 @@ compilation) gives identical samples. Cost with faustprobe: 15× real time at
 | Display | telemetry, stroboscope, 3D view, analysers | the web build outputs the telemetry and the string writes; the engine rebuilds the shapes (rates from 22.5 kHz) |
 | Viola, cello, double bass | none | the same program with other constants (*The other instruments*, above), in tabs of the page and of the plugin |
 | Quartet | none | twelve pieces for four instruments together, each at its place in the stereo image and in a room (*Space*), with its volume, and together in the concert view (web page and plugin) |
-| Reverb at the start | 0 % | 12 % in the page and in the plugin; 0 in the Faust programs |
+| Reverb at the start | 0 % | 12 % in the page and in the plugin, for who plays alone; 0 in the Faust programs |
 | *Gestures* tab | none | the curves of what the player makes of five knobs, and the knobs that move with them (web page and plugin) |
 | *Play* button | its text is written at every frame: WebKit makes no click of a press whose text is replaced before the release | written when it changes, so that every click counts in Safari and in the plugin on macOS |
 | Speed | the JavaScript model, about 33× real time in Node, 31× in Chromium | about 17× real time in WebAssembly (Node and Chromium), 15× with faustprobe, 21× to 24× in the plugin |

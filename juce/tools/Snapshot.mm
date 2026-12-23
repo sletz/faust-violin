@@ -244,6 +244,8 @@ int main (int argc, char** argv)
         for (int i = 0; i < 5; ++i) { click (*e, "#play"); loop (200); }
         const auto pressed = ask (*e, "String(pressed)").getIntValue();
         check (pressed >= 5, "a click of the mouse on the word of the button Play, 5 times: " + juce::String (pressed) + " received");
+        const auto version = ask (*e, "{ const v = $('#version'), r = v.getBoundingClientRect(); v.textContent + (v.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) ? '' : ', hidden'); }");
+        check (version == "Version " CREMONA_VERSION, "the page shows the version of the plugin: " + version);
         {
             juce::StringArray links; e->onLink ([&links] (const juce::String& url) { links.add (url); });
             click (*e, "h1 a"); loop (300);
@@ -332,19 +334,20 @@ int main (int argc, char** argv)
         const auto view = ask (*e, "(() => { const now = performance.now(), four = concert.players(now), p = concert.places(), t = four?.map(x => x.t); return !four ? 'none' : [p.map(x => x.name).join(', '), t.every(Boolean) && Math.max(...t.map(x => x[TEL.time])) - Math.min(...t.map(x => x[TEL.time])) < .1 && new Set(t.map(x => x[TEL.bow])).size === 4, p.every((x, i) => x.x > 0 && x.x < 1 && (!i || x.x > p[i - 1].x + .1))].join(' | '); })()");
         check (view == "First violin, Second violin, Viola, Cello | true | true", "the concert view: " + view);
         check (picture (*e, dir.getChildFile ("concert.png")), "picture: " + dir.getChildFile ("concert.png").getFullPathName());
-        // the reverb: one setting for every piece, with a slider in the concert view
+        // the reverb, for who plays alone: its slider is in the concert view of a solo, and its setting goes through a quartet unchanged
         const auto reverb = [&] { return p.getParameters()[8]->getCurrentValueAsText().getFloatValue(); }; const float first = reverb();
+        const juce::String which ("[$('#reverb').hidden, $('#space').hidden, knobs[8].classList.contains('off')].join(' ')"); const auto shown4 = ask (*e, which);
+        ask (*e, "[...$('#list').querySelectorAll('button')].find(b => b.textContent.includes('Chaconne')).click(); 1"); loop (700); const float solo = reverb(); const auto shown1 = ask (*e, which);
         ask (*e, "const i = $('#reverb input'); i.value = 20; i.oninput(); 1"); loop (700); const float moved20 = reverb();
-        ask (*e, "[...$('#list').querySelectorAll('button')].find(b => b.textContent.includes('Chaconne')).click(); 1"); loop (700); const float solo = reverb();
         ask (*e, "[...$('#list').querySelectorAll('button')].find(b => b.textContent.includes('Maiden')).click(); 1"); loop (700);
-        check (std::abs (first - 15) < .1f && std::abs (moved20 - 20) < .1f && std::abs (solo - 20) < .1f && std::abs (reverb() - 20) < .1f, "the reverb: " + juce::String (first, 1) + " %, then " + juce::String (moved20, 1) + " from the concert view, kept by a solo, " + juce::String (solo, 1) + ", and by the quartet, " + juce::String (reverb(), 1));
+        check (std::abs (first - 15) < .1f && std::abs (moved20 - 20) < .1f && std::abs (solo - 15) < .1f && std::abs (reverb() - 20) < .1f && shown4 == "true false true" && shown1 == "false true false", "the reverb: " + juce::String (first, 1) + " %, then " + juce::String (moved20, 1) + " from the concert view of a solo, kept by the quartet, " + juce::String (reverb(), 1) + "; hidden in the quartet, shown for a solo: " + shown4 + ", " + shown1);
         // the room around the four: its slider in the concert view, for a quartet only, is the last parameter
         auto* room = p.getParameters()[13]; const auto roomNow = [&] { return room->getCurrentValueAsText().getFloatValue(); }; const float room0 = roomNow();
         ask (*e, "const r = $('#space input'); r.value = 80; r.oninput(); 1"); loop (700); const float room1 = roomNow();
         room->setValueNotifyingHost (.3f); loop (700); const auto seen = ask (*e, "space.toFixed(3) * 1 + ' ' + $('#space input').value + ' ' + $('#space').hidden");
         ask (*e, "[...$('#list').querySelectorAll('button')].find(b => b.textContent.includes('Chaconne')).click(); 1"); loop (400); const auto alone1 = ask (*e, "String($('#space').hidden)");
         ask (*e, "[...$('#list').querySelectorAll('button')].find(b => b.textContent.includes('Maiden')).click(); 1"); loop (400);
-        check (room0 == 50 && room1 == 80 && seen == "30 30 false" && alone1 == "true", "the space of the quartet: " + juce::String (room0) + " %, " + juce::String (room1) + " from the page, from the host: " + seen + ", hidden for a solo: " + alone1);
+        check (std::abs (room0 - 60) < 1e-4f && std::abs (room1 - 80) < 1e-4f && seen == "30 30 false" && alone1 == "true", "the space of the quartet: " + juce::String (room0, 6) + " %, " + juce::String (room1, 6) + " from the page, from the host: " + seen + ", hidden for a solo: " + alone1);
         // the volume of each player: a slider under it, in the concert view, and a parameter
         auto level = [&] (int i) { return p.getParameters()[14 + i]; }; auto slider = [&] (int i) { return "document.querySelectorAll('#players input')[" + juce::String (i) + "]"; };
         const auto levels = [&] { juce::StringArray a; for (int i = 0; i < 5; ++i) a.add (juce::String (level (i)->getCurrentValueAsText().getFloatValue(), 0)); return a.joinIntoString (" "); }; const auto level0 = levels();
@@ -378,11 +381,12 @@ int main (int argc, char** argv)
         }
         check (std::abs (10 * std::log10 (power[0] / power[1]) - 6.02) < .05 && power[2] == 0, "a player at 50 % in the file: " + juce::String (10 * std::log10 (power[1] / power[0]), 2) + " dB, at 0: " + juce::String (power[2], 0));
         // the same commands with the places and without: other samples in the quartet, the same ones, bit for bit, in what is played alone after it
+        // (without Reverb, which a quartet turns down)
         std::vector<juce::AudioBuffer<float>> heard[2];
         for (int seats = 0; seats < 2; ++seats)
         {
             CremonaProcessor r; r.setPlayConfigDetails (0, 2, 48000, 512); r.prepareToPlay (48000, 512);
-            if (seats == 1) r.setVolume (0, 30);   // of the violin, which then plays alone: as it is
+            r.setKnob (8, 0); if (seats == 1) r.setVolume (0, 30);   // of the violin, which then plays alone: as it is
             auto record = [&] (int blocks) { juce::AudioBuffer<float> all (2, blocks * 512), b (2, 512); juce::MidiBuffer none; for (int i = 0; i < blocks; ++i) { r.processBlock (b, none); for (int c = 0; c < 2; ++c) all.copyFrom (c, i * 512, b, c, 0, 512); } heard[seats].push_back (all); };
             auto now = parts; if (seats == 0) for (auto& v : now) v.seat = 0;
             r.loadTogether (now); play (r, 100); record (200);
@@ -397,6 +401,19 @@ int main (int argc, char** argv)
             apart.add (juce::String (d, 9)); loud = std::min (loud, m);
         }
         check (apart[0].getFloatValue() > .01f && loud > .01f && apart[1].getFloatValue() == 0 && apart[2].getFloatValue() == 0, "with the places and without: " + apart[0] + " apart in the quartet, then " + apart[1] + " for a key and " + apart[2] + " for a solo piece");
+        // one room at a time: the parameter Reverb changes nothing in a quartet, and comes back for the key that follows
+        std::vector<juce::AudioBuffer<float>> halls[2];
+        for (int k = 0; k < 2; ++k)
+        {
+            CremonaProcessor r; r.setPlayConfigDetails (0, 2, 48000, 512); r.prepareToPlay (48000, 512); r.setKnob (8, k == 0 ? 12 : .02);
+            auto record = [&] (int blocks) { juce::AudioBuffer<float> all (2, blocks * 512), b (2, 512); juce::MidiBuffer none; for (int i = 0; i < blocks; ++i) { r.processBlock (b, none); for (int c = 0; c < 2; ++c) all.copyFrom (c, i * 512, b, c, 0, 512); } halls[k].push_back (all); };
+            r.loadTogether (parts); record (400); play (r, 8, { M::noteOn (1, 69, juce::uint8 (100)) }); record (100);
+            check (std::abs (r.getParameters()[8]->getCurrentValueAsText().getFloatValue() - (k == 0 ? 12 : 0)) < .1f, "the parameter Reverb keeps its value, " + r.getParameters()[8]->getCurrentValueAsText());
+        }
+        float four12 = 0, key12 = 0, sound = 0;
+        for (int c = 0; c < 2; ++c) for (size_t k = 0; k < 2; ++k) for (int i = 0; i < halls[0][k].getNumSamples(); ++i)
+        { const float d = std::abs (halls[0][k].getSample (c, i) - halls[1][k].getSample (c, i)); (k == 0 ? four12 : key12) = std::max (k == 0 ? four12 : key12, d); if (k == 0) sound = std::max (sound, std::abs (halls[0][k].getSample (c, i))); }
+        check (sound > .01f && four12 == 0 && key12 > .001f, "one room at a time: Reverb changes the quartet by " + juce::String (four12, 9) + ", the key after it by " + juce::String (key12, 4));
         const auto both = dir.getChildFile ("quartet.wav");
         check (CremonaProcessor::renderWav (parts, { 50, 55, 11, 5.6, 20, 85, 25, 30, 0, 75, 100 }, 50, 48000, 40, both) && both.getSize() == 44 + 6 * juce::int64 (40 * 48000), "Export WAV of the quartet, 40 s: " + both.getFullPathName());
         std::cout << "      " << ask (*e, "String(typed)") << " events of a user ignored" << std::endl;

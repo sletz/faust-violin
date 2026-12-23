@@ -7,13 +7,14 @@ createStage = async () => ({ connect: x => x, port: { postMessage() {} } });   /
 
 // The quartet: one message with the four voices, which the plugin starts in the same block; its knobs and Stop reach every engine
 players = () => [node];
+played = () => params; leaveRoom = () => {};   // the parameter Reverb keeps its value: the plugin turns the halls of a quartet down itself
 hush = () => {};   // the plugin stops them when it takes the new piece
 const plain = ({ of, events, track }) => ({ player: everyone.indexOf(of), seat: placesOf(selected)[everyone.indexOf(of)], volume: volumes[everyone.indexOf(of)], events: Array.from(events), track: track ? Array.from(track) : [] });
 start = parts => { Native.sentAt = performance.now(); Native.emit('cremona', { params, together: parts.map(plain) }); };
 
 $('#wav').onclick = async () => {
   const b = $('#wav'), p = selected; b.disabled = true; b.textContent = 'Rendering';
-  if (p.ensemble) { const parts = voices(); return Native.emit('exportWav', { name: `cremona-quartet-${p.id}.wav`, seconds: parts[0].seconds, params, space, together: parts.map(plain) }); }
+  if (p.ensemble) { const parts = voices(); return Native.emit('exportWav', { name: `cremona-quartet-${p.id}.wav`, seconds: parts[0].seconds, params: inRoom(), space, together: parts.map(plain) }); }
   const { events, seconds: s, track } = perform(p);
   Native.emit('exportWav', { name: `cremona-${instrument.id}-${p.id}.wav`, instrument: Object.values(INSTRUMENTS).indexOf(instrument), seconds: s, params, events: Array.from(events), track: track ? Array.from(track) : [] });
 };

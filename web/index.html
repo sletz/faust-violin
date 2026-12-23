@@ -120,7 +120,10 @@ body.recording #rec { background: oklch(.55 .19 27); border-color: oklch(.55 .19
 @media (max-height: 830px) { #physics:not(.gestures) figure:nth-of-type(3) { display: none; } }
 @media (max-height: 740px) { #physics:not(.gestures) figure:nth-of-type(4) { display: none; } }
 /* The tabs of the instruments (scripts/page/instruments.css) */
-h1 { margin-right: 14px; white-space: nowrap; }
+h1 { margin-right: 14px; white-space: nowrap; position: relative; }
+/* under the title, where it takes no width from the header */
+#version { position: absolute; left: 1px; top: calc(100% + 5px); font: 500 11px/1 'Avenir Next', 'Segoe UI', system-ui, sans-serif; color: var(--mute); }
+@media (max-width: 900px) { #version { position: static; margin-left: 10px; } }
 #instruments { margin-right: auto; }
 #instruments button { padding: 2px 14px; font: 400 18px/1.35 var(--serif); }
 @media (max-width: 1280px) { h1 { margin-right: 6px; font-size: 23px; } h1 span { display: none; } #instruments button { padding: 2px 9px; } }
@@ -147,13 +150,14 @@ body.recording #players :is(input, output) { display: none; }
 #hall output { min-width: 2.4em; text-align: right; }
 body.concert:hover #hall, body.concert #hall:focus-within { opacity: .8; pointer-events: auto; }
 body.recording #hall { display: none; }
+.knob.off { opacity: .35; }
 </style>
 </head>
 <body>
 <canvas id="stage" aria-label="Violin. Drag to turn the camera."></canvas>
 <div class="scrim fade"></div>
 <header class="fade">
-  <h1 title="Version 0.6.0. The models run in Faust: dsp/bowedstrings.lib, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a></h1>
+  <h1 title="Version 0.6.0. The models run in Faust: dsp/bowedstrings.lib, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a><small id="version">Version 0.6.0</small></h1>
   <div class="seg" id="instruments" role="group" aria-label="Instrument"></div>
   <div class="seg" id="camera" role="group" aria-label="Camera"></div>
   <button class="btn" id="vib" aria-pressed="false" title="Show the vibration modes of the top plate">Body vibration</button>
@@ -1832,19 +1836,19 @@ const press = (box, b) => box.querySelectorAll('button').forEach(x => x.setAttri
 // ── Audio ──
 let ctx, node, mix, stageReady, analyser, tel = null, telAt = 0;
 // The models in Faust: dsp/<instrument>_web.dsp, compiled to WebAssembly (make web), run by web/cremona-processor.js
-async function createNode(context, { events, track, of = instrument } = {}) {
+async function createNode(context, { events, track, of = instrument, knobs = params } = {}) {
   const load = of.faust ??= Promise.all([WebAssembly.compileStreaming(fetch(`dsp/${of.id}.wasm`)), fetch(`dsp/${of.id}.json`).then(r => r.json())]);
   const [[module, json]] = await Promise.all([load, context.audioWorklet.addModule('cremona-processor.js')]);
-  return new AudioWorkletNode(context, 'cremona', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { params, events, track, module, json } });
+  return new AudioWorkletNode(context, 'cremona', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { params: knobs, events, track, module, json } });
 }
 // The places of a quartet (dsp/stage.dsp): one input per player, in the order of everyone. Alone, a player goes through it unchanged
-let stageFaust, space = 50; // how much of the room around a quartet, %
+let stageFaust, space = 60; // how much of the room around a quartet, %
 async function createStage(context, seats = everyone.map(() => 0), heard = balance()) {
   stageFaust ??= Promise.all([WebAssembly.compileStreaming(fetch('dsp/stage.wasm')), fetch('dsp/stage.json').then(r => r.json())]);
   const [[module, json]] = await Promise.all([stageFaust, context.audioWorklet.addModule('cremona-processor.js')]);
   return new AudioWorkletNode(context, 'cremona-stage', { numberOfInputs: everyone.length, outputChannelCount: [2], processorOptions: { seats, space, volumes: heard, module, json } });
 }
-const send = m => { if (m.events || m.fire && !current?.piece.ensemble) sit(null); for (const n of players(m)) n?.port.postMessage(m); }, fire = (...events) => send({ fire: events });
+const send = m => { if (m.events || m.fire && !current?.piece.ensemble) sit(null); if (m.params) m = { ...m, params: played() }; for (const n of players(m)) n?.port.postMessage(m); }, fire = (...events) => send({ fire: events });
 function startAudio(mine = instrument) {
   mine.ready ??= (async () => {
     ctx ??= new AudioContext({ latencyHint: 'interactive' }); mine.node = await createNode(ctx, { of: mine }); if (mine === instrument) node = mine.node;
@@ -2086,12 +2090,16 @@ function voices() { // perform() reads the open strings of its instrument
 // after the end of the piece, while the strings ring, until something else is played: sit(null)
 const placesOf = piece => { const { parts } = QUARTETS.find(q => q.id === piece.id), names = Object.keys(parts); return everyone.map(i => names.indexOf(i === second ? 'second' : i.id) + 1 || null); };
 let seated = null;
-function sit(piece) { if (seated !== (piece?.id ?? null)) { seated = piece?.id ?? null; mix?.port.postMessage({ seats: piece ? placesOf(piece) : everyone.map(() => 0) }); } sendBalance(); }
+function sit(piece) { if (seated !== (piece?.id ?? null)) { seated = piece?.id ?? null; mix?.port.postMessage({ seats: piece ? placesOf(piece) : everyone.map(() => 0) }); if (!piece) leaveRoom(); } sendBalance(); }
 // The volume of each player in a quartet, in %. Who plays alone after it is heard as it is; the others keep theirs, for their strings still ring.
 const volumes = everyone.map(() => 100), balance = () => everyone.map((i, p) => seated === null && i === instrument ? 100 : volumes[p]); let balanced = '';
 function sendBalance() { const now = balance(); if (mix && balanced !== String(now)) { balanced = String(now); mix.port.postMessage({ volumes: now }); } }
 let setVolume = (p, v) => { volumes[p] = clamp(v, 0, 150); sendBalance(); };
-let start = parts => { for (const { of, events, track } of parts) of.node.port.postMessage({ params, events, track }); };
+// One room at a time: who plays alone has the hall of the original (Reverb), a quartet the room around it (Space). Its halls are turned down and
+// not off: at 0 the DSP stops them as they are, and the end of an old piece would come out at the start of the next one.
+const HALL = 8, inRoom = () => params.map((v, i) => i === HALL ? Math.min(v, .02) : v);
+let played = () => seated === null ? params : inRoom(), leaveRoom = () => node?.port.postMessage({ params: played() });
+let start = parts => { for (const { of, events, track } of parts) of.node.port.postMessage({ params: played(), events, track }); };
 async function quartet() {
   const piece = selected; await Promise.all(quartetOf(piece).map(i => startAudio(i))); if (selected !== piece) return;
   const parts = voices(); current = { piece, seconds: parts[0].seconds }; startedAt = performance.now(); showTitle(piece); sit(piece); hush(parts.map(p => p.of)); start(parts);
@@ -2100,20 +2108,23 @@ async function exportQuartet() {
   const b = $('#wav'); b.disabled = true; b.textContent = 'Rendering';
   try {
     const sr = ctx?.sampleRate || 48000, id = selected.id, parts = voices(), off = new OfflineAudioContext(2, Math.ceil(parts[0].seconds * sr), sr), sum = await createStage(off, placesOf(selected).map(s => s ?? 0), volumes);
-    sum.connect(off.destination); for (const part of parts) (await createNode(off, part)).connect(sum, 0, everyone.indexOf(part.of));
+    sum.connect(off.destination); for (const part of parts) (await createNode(off, { ...part, knobs: inRoom() })).connect(sum, 0, everyone.indexOf(part.of));
     save(encodeWav(await off.startRendering()), `cremona-quartet-${id}.wav`);
   } finally { b.disabled = false; b.textContent = 'Export WAV'; }
 }
 
-// ── The hall. The concert view, which hides the knobs, has a slider for the reverb of the players, and for a quartet one for the room
-// around the four (space, dsp/stage.dsp). ──
+// ── The hall. The concert view, which hides the knobs, has a slider for the reverb of who plays alone, or for the room around a quartet
+// (space, dsp/stage.dsp): one or the other, and the knob Reverb fades meanwhile. ──
 let setSpace = v => { space = v; mix?.port.postMessage({ space }); };
 const hall = (() => {
-  const REVERB = 8, input = { reverb: $('#reverb input'), space: $('#space input') }, seen = {};
-  input.reverb.oninput = () => setParam(REVERB, +input.reverb.value); input.space.oninput = () => setSpace(+input.space.value);
+  const knob = knobs[HALL], title = knob.title, input = { reverb: $('#reverb input'), space: $('#space input') }, seen = {};
+  input.reverb.oninput = () => setParam(HALL, +input.reverb.value); input.space.oninput = () => setSpace(+input.space.value);
   for (const i of Object.values(input)) i.onchange = () => i.blur(); // the letters are the keys of the piano
   const show = (name, v) => { if (seen[name] === v) return; seen[name] = v; input[name].value = v; $(`#${name} output`).textContent = `${Math.round(v)}%`; };
-  return { show() { show('reverb', params[REVERB]); show('space', space); $('#space').hidden = !selected?.ensemble; } };
+  return { show() {
+    const four = !!selected?.ensemble; show('reverb', params[HALL]); show('space', space); if (seen.four === four) return; seen.four = four;
+    $('#space').hidden = !four; $('#reverb').hidden = four; knob.classList.toggle('off', four); knob.title = four ? 'For who plays alone. The room of a quartet is Space, in the concert view' : title;
+  } };
 })();
 
 // ── The concert view of a quartet: its four players in one picture, from left to right in the places they have in the sound (dsp/stage.dsp).

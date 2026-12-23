@@ -42,7 +42,7 @@ CremonaProcessor::CremonaProcessor()
     addParameter (human = new juce::AudioParameterBool ({ "human", 1 }, "Human player", true));
     juce::StringArray names; for (auto& i : INSTRUMENT) names.add (i.name);
     addParameter (instrument = new juce::AudioParameterChoice ({ "instrument", 1 }, "Instrument", names, 0));
-    addParameter (space = new juce::AudioParameterFloat ({ "space", 1 }, "Quartet space", { 0.0f, 100.0f }, 50.0f, juce::AudioParameterFloatAttributes().withLabel ("%")));
+    addParameter (space = new juce::AudioParameterFloat ({ "space", 1 }, "Quartet space", { 0.0f, 100.0f }, 60.0f, juce::AudioParameterFloatAttributes().withLabel ("%")));
     // new in 0.6.0, hence the 2: the AU sorts its parameters by this number, and those of 0.5.0 keep their places
     for (int i = 0; i < NUM_PLAYERS; ++i)
     {
@@ -224,7 +224,10 @@ void CremonaProcessor::takeCommands()
 void CremonaProcessor::takeParameters()
 {
     auto changed = [this] (size_t i, float v) { if (taken[i] == v) return false; taken[i] = v; return true; };
-    for (size_t i = 0; i < 10; ++i) if (changed (i, knobs[i]->get())) for (auto& e : engines) e->setParam (int (i), double (taken[i]));
+    // one room at a time, as in the page (inRoom): Reverb for who plays alone, Quartet space for the four, whose halls are turned down and not
+    // off, or they would keep the end of an old piece for the next one
+    auto knob = [this] (size_t i) { const float v = knobs[i]->get(); return i == 8 && ! stage->empty() ? std::min (v, .02f) : v; };
+    for (size_t i = 0; i < 10; ++i) if (changed (i, knob (i))) for (auto& e : engines) e->setParam (int (i), double (taken[i]));
     if (changed (10, human->get() ? 100.0f : 0.0f)) for (auto& e : engines) e->setParam (10, double (taken[10]));
     stage->space (space->get());
     const bool first = taken[11] < 0;

@@ -139,7 +139,9 @@ faust-rs, of the Faust libraries and headers: raise them when the port needs a n
    the original's gestures note for note; a change there is measured in cents,
    note by note. The places in the stereo image and the gain of the sum are in
    `dsp/stage.dsp` (`quartetStage` of the library), with the room around them (`space`) and the
-   volume of each (`volume<p>`, 100 for who plays alone), for both; the order
+   volume of each (`volume<p>`, 100 for who plays alone), for both. One room at a
+   time: *Reverb* is for who plays alone, the hosts turn it down in a quartet (`inRoom` in the page,
+   `takeParameters` in the plugin), never to 0; the order
    of `parts` in `QUARTETS` is that of the seats, from left to right. Its
    inputs follow `everyone` in the page and the engines of the plugin. Without
    a seat it must stay the identity, bit for bit (`make stage-check`). The
@@ -168,7 +170,7 @@ faust-rs, of the Faust libraries and headers: raise them when the port needs a n
 ## Versions
 
 One version for the library, the instruments and the plugin (`scripts/version.py`,
-part of `make check`; the page shows it on its title). For a release, when the user asks: a section in
+part of `make check`; the page and the plugin show it under their title). For a release, when the user asks: a section in
 `CHANGELOG.md`, `python3 scripts/version.py X.Y.Z`, `make web`, the checks, the commit, then the
 tag `X.Y.Z` pushed: `plugins.yml` publishes the release.
 

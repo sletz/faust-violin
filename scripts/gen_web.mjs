@@ -28,7 +28,7 @@ patch('<meta charset="utf-8">\n', `<meta charset="utf-8">
      with the Faust port of its model (dsp/violin_web.dsp, compiled to WebAssembly) in its AudioWorklet. -->
 `);
 patch('<title>Cremona, a physically modelled violin</title>', '<title>Cremona in Faust, a physically modelled violin</title>');
-patch('<h1>Cremona</h1>', '<h1 title="Version ' + VERSION + '. The models run in Faust: dsp/bowedstrings.lib, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 \'Avenir Next\',\'Segoe UI\',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a></h1>\n  <div class="seg" id="instruments" role="group" aria-label="Instrument"></div>');
+patch('<h1>Cremona</h1>', '<h1 title="Version ' + VERSION + '. The models run in Faust: dsp/bowedstrings.lib, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 \'Avenir Next\',\'Segoe UI\',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a><small id="version">Version ' + VERSION + '</small></h1>\n  <div class="seg" id="instruments" role="group" aria-label="Instrument"></div>');
 patch(/<script type="text\/plain" id="worklet">[\s\S]*?<\/script>\n/,
   '<!-- The AudioWorklet is web/cremona-processor.js: the Faust engine in place of the model above, which the page still reads for its constants. -->\n');
 patch(`const moduleURL = URL.createObjectURL(new Blob([$('#dsp').textContent, $('#worklet').textContent], { type: 'text/javascript' }));
@@ -36,13 +36,13 @@ async function createNode(context, { events, track } = {}) {
   await context.audioWorklet.addModule(moduleURL);
   return new AudioWorkletNode(context, 'cremona', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { params, events, track } });
 }`, `// The models in Faust: dsp/<instrument>_web.dsp, compiled to WebAssembly (make web), run by web/cremona-processor.js
-async function createNode(context, { events, track, of = instrument } = {}) {
+async function createNode(context, { events, track, of = instrument, knobs = params } = {}) {
   const load = of.faust ??= Promise.all([WebAssembly.compileStreaming(fetch(\`dsp/\${of.id}.wasm\`)), fetch(\`dsp/\${of.id}.json\`).then(r => r.json())]);
   const [[module, json]] = await Promise.all([load, context.audioWorklet.addModule('cremona-processor.js')]);
-  return new AudioWorkletNode(context, 'cremona', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { params, events, track, module, json } });
+  return new AudioWorkletNode(context, 'cremona', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { params: knobs, events, track, module, json } });
 }
 // The places of a quartet (dsp/stage.dsp): one input per player, in the order of everyone. Alone, a player goes through it unchanged
-let stageFaust, space = 50; // how much of the room around a quartet, %
+let stageFaust, space = 60; // how much of the room around a quartet, %
 async function createStage(context, seats = everyone.map(() => 0), heard = balance()) {
   stageFaust ??= Promise.all([WebAssembly.compileStreaming(fetch('dsp/stage.wasm')), fetch('dsp/stage.json').then(r => r.json())]);
   const [[module, json]] = await Promise.all([stageFaust, context.audioWorklet.addModule('cremona-processor.js')]);
@@ -184,7 +184,7 @@ patch("g.textAlign = 'right'; g.fillText('No samples.", "g.textAlign = 'center';
 patch("for (const group of ['Repertoire', 'Studies'])", "for (const group of ['Quartet', 'Repertoire', 'Studies'])");
 patch("(p.group === 'Repertoire' ? p.by + '. ' : '')", "(p.by ? p.by + '. ' : '')");
 patch(/p\.group === 'Repertoire' \? p\.by : 'Study'/, "p.by ?? 'Study'", 2); // the title, on the page and in the video
-patch('const send = m => node && node.port.postMessage(m),', 'const send = m => { if (m.events || m.fire && !current?.piece.ensemble) sit(null); for (const n of players(m)) n?.port.postMessage(m); },');
+patch('const send = m => node && node.port.postMessage(m),', 'const send = m => { if (m.events || m.fire && !current?.piece.ensemble) sit(null); if (m.params) m = { ...m, params: played() }; for (const n of players(m)) n?.port.postMessage(m); },');
 patch('async function play() { allOff(); setHand(false); await startAudio();', 'async function play() { if (current?.piece.ensemble && !selected.ensemble) hush([instrument]); allOff(); setHand(false); if (selected.ensemble) return quartet(); await startAudio();');
 patch('current = null; send({ stop: true }); if (recorder)', 'send({ stop: true }); current = null; if (recorder)');
 patch("$('#wav').onclick = async () => {\n  const b = $('#wav'), p = selected;", "$('#wav').onclick = async () => {\n  if (selected.ensemble) return exportQuartet();\n  const b = $('#wav'), p = selected;");
