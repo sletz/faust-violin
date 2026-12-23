@@ -365,6 +365,129 @@ slider for it beside *Show controls*. With 12 % and the room at 50 %, the
 peaks of the ten quartets are between 0.57 and 0.73 of full scale, 0.88 for
 Contrapunctus I, and up to 0.88 with the room at 100 %.
 
+## How a piece is played
+
+A piece is not audio, and not MIDI. When *Play* is pressed, the page turns its
+score into two arrays, and the instrument, in Faust, turns these into the
+motion of a finger and of a bow:
+
+```
+score (text) ─┐                        ┌─ events: what happens, at which time ──────┐
+              ├─ perform(), JavaScript ┤                                            ├─ engine ─ port ─ Faust program
+gestures ─────┘                        └─ track: six curves, 100 frames per second ─┘  (host)          fire(), control(), strings
+```
+
+**1. The score** is a line of text (`PIECES` in the page, `QUARTETS` in
+`scripts/page/pieces.js`), for instance `!.85 d5:6 !.95 e5:2~ | !.8 b4:6 r:2`:
+
+| Token | Meaning |
+| --- | --- |
+| `d5:6` | a note and its length in sixteenths; a note without a length keeps the last one |
+| `g3+d4+bb4` | a chord |
+| `r:2`, `-:4` | a rest; the note goes on, towards the current dynamic |
+| `!.85`, `=54`, `&.5` | the dynamic, the tempo, the amount of vibrato, from here on |
+| `~` `^` `'` `>` `*` | after a note: slurred, with a slide, staccato, accented, plucked |
+| `/2` | after a note: the string, from 0, the lowest |
+
+**2. The events** are what the player decides. `perform()` writes them in one
+array, seven numbers each: the time in seconds, the type, and five arguments.
+The type `NOTE` does not have a length: the note lasts until the next one, or
+until `LIFT`.
+
+| Event | Arguments |
+| --- | --- |
+| 0 `NOTE` | pitch (MIDI, with a fraction), 0 a new stroke, 1 a slur or 2 the top of a rolled chord, time of the attack or of the slide (s), string or −1 (the model chooses), a second pitch on the next string or 0 |
+| 1 `LIFT` | the bow leaves the string, in so many seconds |
+| 2 `DYN` | dynamic to reach, time to reach it (s) |
+| 3 `VIB` | depth and rate of the vibrato, relative to the two knobs |
+| 4 `END` | end of the piece |
+| 5 `PLUCK` | pitch, strength, string |
+
+The score above, on the violin at 80 bpm, starts with these (the numbers are
+rounded):
+
+```
+0.049  VIB   1.29  .966          the vibrato of a long note
+0.049  DYN   .883  .006          its dynamic
+0.049  NOTE  74.014  0  .11  -1  D5, new stroke, attack of 110 ms, any string
+1.237  VIB   .508  1.037
+1.237  DYN   1.056  .2
+1.237  NOTE  76  1  .032  -1     E5, slurred, the finger moves in 32 ms
+```
+
+The times are not those of the score: `phrase()` gives each phrase a shape
+(faster and louder in its middle), and each note takes a part of the timing and
+of the accent of a recorded note. The voices of a quartet do not move their
+times, to stay together.
+
+**3. The track** is how the player does it, all along the notes: one frame of
+six numbers every 10 ms, for the whole piece.
+
+| Column | Curve | What `control()` does with it |
+| --- | --- | --- |
+| 0 | place of the finger: an offset in semitones, or the pitch itself (*Jupiter*) | moves the pitch of the note |
+| 1 | vibrato, in cents | added to the pitch, × *Vibrato depth* / 20 |
+| 2 | extent of this vibrato, in cents | used when *Vibrato rate* is not at 5.6 Hz: a vibrato at the rate of the knob, as wide as the recorded one |
+| 3 | speed of the bow, 1 is ordinary | × *Bow velocity* × the dynamic of `DYN` |
+| 4 | contact point, 1 is ordinary | × *Bow position* |
+| 5 | force of the bow, 0 is ordinary | added to *Bow pressure* (.1 is 10 % of the knob) |
+
+So the gestures do not replace the knobs, they move around them, and a knob
+turned during a piece is heard. Where the curves come from depends on the
+piece:
+
+- *Jupiter* (`reenact()`): the curves measured on the violinist, as they are;
+- the other pieces and quartets (`borrow()`): each note takes the curves of the
+  recorded note that is the most like it in length, slur and pitch; the vibrato
+  keeps its speed, the stroke of the bow stretches to the new length;
+- the Air and Contrapunctus I (`replay()` in `scripts/page/takes.js`): curves
+  made for each voice from the URMP recordings (see *The quartets* above). They
+  are in `scripts/page/takes.json`, one byte per value, at fewer points (every
+  40 ms for the speed, 80 ms for the force, 30 ms for the vibrato, 120 ms for the
+  place of the finger) with cubic curves between them; the times of the notes
+  are beside them;
+- the studies marked `human: 0`: no track.
+
+**4. To the instrument.** The page posts `{ params, events, track }` to the
+AudioWorklet of the instrument: the values of the knobs and the two arrays, once, for
+the whole piece. For a quartet, `quartet()` posts one such message to each
+player, each with its own voice. The plugin sends the same arrays to its processor
+(`makeScore`), which starts all the players in the same audio block
+(`loadTogether`). The piece starts 60 ms later.
+
+**5. The engine** (`web/cremona-engine.js`, `juce/Source/CremonaEngine.h`) keeps
+the two arrays and gives the Faust program only what it needs now, through
+ordinary controls, the *port* of `bw.bowedInstrumentHost_ui`:
+
+- an event is written in one of eight slots (`ev<k> type, a, b, c, d, e`), then the
+  counter `ev<k> n` of the slot goes up by one: this change is what
+  triggers it. The engine cuts its audio block at the sample of each
+  event, so the times are exact to the sample;
+- the track goes through a ring of eight frames (`tr<j> <c>`, where frame *f* is
+  in `j = f % 8`): the engine keeps there those around the present time;
+- `playing` is 1 until the last event, and `human` is the *Human player* button.
+
+**6. The Faust program** (`dsp/bowedstrings.lib`) has the rest, all of it at
+audio time:
+
+- `fire`, at the sample of the event, changes the state of the player: which string,
+  which finger, up-bow or down-bow, which dynamic to go to;
+- `violinControl`, every 16 samples, reads the track between its frames (a cubic
+  curve for the vibrato, a line for the others), combines it with the knobs and
+  the state, adds the small irregularities of the player, and gives each string
+  its frequency, and the speed, the force and the contact point of the bow;
+- the strings, at about 180 kHz, are bowed with these values.
+
+With *Human player* off, the vibrato is the synthetic one of `VIB` and the two
+knobs, the contact point and the force are those of the knobs, and the speed of the bow
+is the mean of its curve; the events stay. The *Gestures* tab of the page draws the
+result of step 6.
+
+**The keyboard and MIDI** use the same path without a track: a key sends `DYN`,
+`TREM` and `NOTE` events to the same slots at the start of the next audio block, and
+the gestures are the synthetic ones. In `dsp/violin.dsp`, which has no host, the
+program makes these events itself from its controls `key`, `gate` and `velocity`.
+
 ## Web page
 
 `make web` compiles each `dsp/<instrument>_web.dsp` to WebAssembly in double
