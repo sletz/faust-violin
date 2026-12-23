@@ -170,7 +170,7 @@ jobs:
           ARCHIVE: ${{ matrix.archive }}
         run: |
           mkdir "Faust Cremona"
-          cp "$GITHUB_WORKSPACE/LICENSE" "Faust Cremona/"
+          cp "$GITHUB_WORKSPACE/LICENSE" "$GITHUB_WORKSPACE/NOTICE" "Faust Cremona/"
           for f in "AU/Faust Cremona.component" "VST3/Faust Cremona.vst3" Standalone/"Faust Cremona"{,.app,.exe}; do
             if [ -e "$f" ]; then cp -R "$f" "Faust Cremona/"; fi
           done

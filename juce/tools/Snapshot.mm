@@ -245,7 +245,7 @@ int main (int argc, char** argv)
         const auto pressed = ask (*e, "String(pressed)").getIntValue();
         check (pressed >= 5, "a click of the mouse on the word of the button Play, 5 times: " + juce::String (pressed) + " received");
         const auto version = ask (*e, "{ const v = $('#version'), r = v.getBoundingClientRect(); v.textContent + (v.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) ? '' : ', hidden'); }");
-        check (version == "Version " CREMONA_VERSION, "the page shows the version of the plugin: " + version);
+        check (version == "Version " CREMONA_VERSION ", AGPL-3.0", "the page shows the version of the plugin and its license: " + version);
         {
             juce::StringArray links; e->onLink ([&links] (const juce::String& url) { links.add (url); });
             click (*e, "h1 a"); loop (300);

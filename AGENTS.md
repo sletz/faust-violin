@@ -159,7 +159,7 @@ faust-rs, of the Faust libraries and headers: raise them when the port needs a n
    the encoding, make them again and measure the notes in cents.
 14. **The model is a library**, `dsp/bowedstrings.lib` (prefix `bw`), and follows the
    conventions of the Faust libraries: a public function has a documentation
-   block (description, `#### Usage`, `Where:`, `#### Test`) and a license line,
+   block (description, `#### Usage`, `Where:`, `#### Test`) and a license line (`AGPL-3.0-only`),
    an internal one starts with `_`; the core has no user interface, its `_ui`
    variant has it. Say *faust-rs only* in the block of a function that uses `ondemand`:
    the others must compile with `faust` too. After a change of the library, `make lib-doc`,
@@ -185,5 +185,6 @@ tag `X.Y.Z` pushed: `plugins.yml` publishes the release.
 - `reference/` changes only when following an upstream update of
   georgi/violin, recorded in `reference/UPSTREAM_COMMIT`; then run
   `make tables presets check parity`.
-- The port is MIT (`LICENSE`); `reference/` is georgi/violin's, which has no
-  license: never put it under the port's license.
+- The whole is under the AGPL-3.0-only (`LICENSE`, `NOTICE`), the license of
+  georgi/violin, from which the port derives: never announce another one, and keep
+  the notice of its author. New code from elsewhere must be compatible with it.

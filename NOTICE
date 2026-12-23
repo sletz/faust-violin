@@ -1,0 +1,28 @@
+Faust Cremona, a Faust port of Cremona and the family of instruments made from it
+https://github.com/sletz/faust-violin
+
+Copyright (c) 2026 Stéphane Letz (GRAME), for the port and what it adds.
+Copyright (c) 2026 the author of georgi/violin, for Cremona, the original model
+and page: https://github.com/georgi/violin
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License, version 3, as published by
+the Free Software Foundation (SPDX: AGPL-3.0-only). It is distributed in the
+hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the file
+LICENSE, or https://www.gnu.org/licenses/.
+
+The port is a modified version of Cremona, made since December 2026: its model
+rewritten in Faust, other instruments, quartets, and its page changed to run
+them, in a browser and in a plugin. README.md says what differs, CHANGELOG.md
+when.
+
+The source of every version, web page and plugin included, is at
+https://github.com/sletz/faust-violin, under the tag of the version.
+
+reference/ is an unmodified copy of Cremona at the commit of
+reference/UPSTREAM_COMMIT (21 December 2026). Its author put it under the
+AGPL-3.0 on 23 December 2026, in commit 4d498b1b2 of georgi/violin.
+
+Versions 0.5.0 and 0.6.0 of the port were released with a notice of the MIT
+license. This one replaces it.

@@ -135,15 +135,15 @@
 // * L. Cremer, *The Physics of the Violin*, MIT Press, 1984
 //########################################################################################
 // Authors: GRAME-CNCM, Stéphane Letz.
-// Faust port: Copyright (c) 2026 Stéphane Letz (GRAME), MIT license (the file LICENSE of
-// the repository). The original model is the work of the author of georgi/violin, whose
-// repository has no license file.
+// Faust port: Copyright (c) 2026 Stéphane Letz (GRAME). The original model is the work of the
+// author of georgi/violin. Both are under the GNU Affero General Public License, version 3
+// (AGPL-3.0-only): the files LICENSE and NOTICE of the repository.
 
 declare name "Faust Bowed Strings Library";
-declare version "0.6.0";
+declare version "0.6.1";
 declare author "GRAME-CNCM, Stéphane Letz (Faust port and family), after georgi/violin (original model)";
-declare copyright "Copyright (c) 2026 Stéphane Letz (GRAME)";
-declare license "MIT";
+declare copyright "Copyright (c) 2026 Stéphane Letz (GRAME), and the author of georgi/violin for the original model";
+declare license "AGPL-3.0-only";
 
 ba = library("basics.lib");
 de = library("delays.lib");
@@ -174,7 +174,7 @@ sp = library("spats.lib");
 // controlPeriod_test = bw.controlPeriod;
 // ```
 //------------------------------------------------------
-declare controlPeriod license "MIT";
+declare controlPeriod license "AGPL-3.0-only";
 controlPeriod = 16;
 
 //-----------------`(bw.)oversampling`------------------
@@ -193,7 +193,7 @@ controlPeriod = 16;
 // oversampling_test = bw.oversampling;
 // ```
 //------------------------------------------------------
-declare oversampling license "MIT";
+declare oversampling license "AGPL-3.0-only";
 oversampling = int(max(1, floor(180000 / ma.SR + 0.5)));   // Violin constructor: Math.round(180000 / fs)
 
 //-----------------`(bw.)staticFriction`, `(bw.)dynamicFriction`, `(bw.)stribeckSpeed`-----------------
@@ -218,11 +218,11 @@ oversampling = int(max(1, floor(180000 / ma.SR + 0.5)));   // Violin constructor
 // stribeckSpeed_test = bw.stribeckSpeed;
 // ```
 //------------------------------------------------------
-declare staticFriction license "MIT";
+declare staticFriction license "AGPL-3.0-only";
 staticFriction = 0.8;
-declare dynamicFriction license "MIT";
+declare dynamicFriction license "AGPL-3.0-only";
 dynamicFriction = 0.3;
-declare stribeckSpeed license "MIT";
+declare stribeckSpeed license "AGPL-3.0-only";
 stribeckSpeed = 0.1;
 
 //-----------------`(bw.)torsionalAdmittance`, `(bw.)torsionalSpeed`-----------------
@@ -243,9 +243,9 @@ stribeckSpeed = 0.1;
 // torsionalSpeed_test = bw.torsionalSpeed;
 // ```
 //------------------------------------------------------
-declare torsionalAdmittance license "MIT";
+declare torsionalAdmittance license "AGPL-3.0-only";
 torsionalAdmittance = 0.3;
-declare torsionalSpeed license "MIT";
+declare torsionalSpeed license "AGPL-3.0-only";
 torsionalSpeed = 5.2;
 
 //---------------- Internal helpers ----------------
@@ -350,13 +350,13 @@ _SLOTS = 8;                            // events per sample of the host port
 // bass_test = bw.bass.LOW;
 // ```
 //------------------------------------------------------
-declare violin license "MIT";
+declare violin license "AGPL-3.0-only";
 violin = library("violin.lib");
-declare viola license "MIT";
+declare viola license "AGPL-3.0-only";
 viola = library("viola.lib");
-declare cello license "MIT";
+declare cello license "AGPL-3.0-only";
 cello = library("cello.lib");
-declare bass license "MIT";
+declare bass license "AGPL-3.0-only";
 bass = library("bass.lib");
 
 //==================================Bow and Strings=======================================
@@ -399,7 +399,7 @@ bass = library("bass.lib");
 //
 // * M. E. McIntyre, J. Woodhouse, "On the fundamentals of bowed-string dynamics", Acustica 43(2), 1979
 //------------------------------------------------------
-declare bowFriction license "MIT";
+declare bowFriction license "AGPL-3.0-only";
 bowFriction(force, sticks, dv) = u, stuck
 with {
   m = abs(dv);
@@ -445,7 +445,7 @@ with {
 //
 // * J. C. Schelleng, "The bowed string and the player", JASA 53(1), 1973
 //------------------------------------------------------
-declare bowForce license "MIT";
+declare bowForce license "AGPL-3.0-only";
 bowForce(pressure, beta, speed) = lo * pow(hi / lo, pressure) * speed / ((staticFriction - dynamicFriction) * beta)
 with { hi = _forceMax(beta); lo = _forceMin(beta); };
 
@@ -494,7 +494,7 @@ _forceMin(beta) = min(0.26, _forceMax(beta) * 0.75);
 // bowedString_test = bw.bowedString(bw.violin, 2, 0.3, 440, 0.11, 0.3, bw.bowForce(0.5, 0.11, 0.3));
 // ```
 //------------------------------------------------------
-declare bowedString license "MIT";
+declare bowedString license "AGPL-3.0-only";
 bowedString(ins, STRING, damping, freq, beta, speed, force)
   = _outOf((oversampling, _tick, 0, 48271, speed, 0, par(i, 4, string(i))) : ondemand(_strings(ins)), 0)
 with {
@@ -721,7 +721,7 @@ with {
 // body_test = bw.body(bw.violin, 0.85, os.impulse);
 // ```
 //------------------------------------------------------
-declare body license "MIT";
+declare body license "AGPL-3.0-only";
 body(ins, resonance, x) = m.left, m.right, m.mobility with { m = _modes(ins, resonance, x); };
 
 // The same with, when tel is not 0, the energy of the modes in twelve bands (a display), as Violin.telemetry adds it to t[22 + k]
@@ -800,7 +800,7 @@ _modes(ins, amount, x) = environment {
 // evenness_test = bw.evenness(bw.violin, 62.5);
 // ```
 //------------------------------------------------------
-declare evenness license "MIT";
+declare evenness license "AGPL-3.0-only";
 evenness(ins, note) = even(i) + (even(i + 1) - even(i)) * (x - i)
 with {
   x = _clamp(0, 45.99, note - ins.LOW); i = int(x);
@@ -829,7 +829,7 @@ with {
 // hall_test = os.impulse <: bw.hall;
 // ```
 //------------------------------------------------------
-declare hall license "MIT";
+declare hall license "AGPL-3.0-only";
 hall(l, r) = el + (o(0) - o(2) + o(4) - o(6)) * 0.8, er + (o(1) - o(3) + o(5) - o(7)) * 0.8
 with {
   k = ma.SR / _opaque(48000);
@@ -885,7 +885,7 @@ with {
 // softLimit_test = bw.softLimit(2 * os.osc(440));
 // ```
 //------------------------------------------------------
-declare softLimit license "MIT";
+declare softLimit license "AGPL-3.0-only";
 softLimit(x) = _limitWith(\(over, v).(ma.tanh(v)), x);
 
 _limitWith(th, x) = _ite(over, ma.signum(x) * (0.7 + 0.28 * th(over, (abs(x) - 0.7) / 0.28)), x) with { over = abs(x) >= 0.7; };
@@ -935,7 +935,7 @@ _limit(x) = _limitWith(\(over, v).((over, v) : ondemand(ma.tanh)), x);
 // bowedInstrument_test = bw.bowedInstrument(bw.cello, 50, ba.time > 100, 1, 0, 0, 0.5, 0.55, 0.11, 5.6, 20, 0.85, 0.25, 0.3, 0.1, 0.75);
 // ```
 //------------------------------------------------------
-declare bowedInstrument license "MIT";
+declare bowedInstrument license "AGPL-3.0-only";
 bowedInstrument(ins, key, gate, velocity, articulation, bowChange, pressure, bowSpeed, position, vibratoRate, vibratoDepth, resonance, noise, damping, reverb, volume)
   = _model(ins, _noPort, key, gate, velocity, articulation, bowChange,
            (pressure, bowSpeed, position, vibratoRate, vibratoDepth, resonance, noise, damping, reverb, volume)).stereo;
@@ -961,7 +961,7 @@ bowedInstrument(ins, key, gate, velocity, articulation, bowChange, pressure, bow
 // bowedInstrument_ui_test = bw.bowedInstrument_ui(bw.viola);
 // ```
 //------------------------------------------------------
-declare bowedInstrument_ui license "MIT";
+declare bowedInstrument_ui license "AGPL-3.0-only";
 bowedInstrument_ui(ins) = _model_ui(ins, _noPort).stereo;
 
 //-----------------`(bw.)violin_ui`, `(bw.)viola_ui`, `(bw.)cello_ui`, `(bw.)bass_ui`-----------------
@@ -986,13 +986,13 @@ bowedInstrument_ui(ins) = _model_ui(ins, _noPort).stereo;
 // bass_ui_test = bw.bass_ui;
 // ```
 //------------------------------------------------------
-declare violin_ui license "MIT";
+declare violin_ui license "AGPL-3.0-only";
 violin_ui = bowedInstrument_ui(violin);
-declare viola_ui license "MIT";
+declare viola_ui license "AGPL-3.0-only";
 viola_ui = bowedInstrument_ui(viola);
-declare cello_ui license "MIT";
+declare cello_ui license "AGPL-3.0-only";
 cello_ui = bowedInstrument_ui(cello);
-declare bass_ui license "MIT";
+declare bass_ui license "AGPL-3.0-only";
 bass_ui = bowedInstrument_ui(bass);
 
 //-----------------`(bw.)bowedInstrumentHost_ui`--------
@@ -1053,7 +1053,7 @@ bass_ui = bowedInstrument_ui(bass);
 // bowedInstrumentHost_ui_test = bw.bowedInstrumentHost_ui(bw.violin);
 // ```
 //------------------------------------------------------
-declare bowedInstrumentHost_ui license "MIT";
+declare bowedInstrumentHost_ui license "AGPL-3.0-only";
 bowedInstrumentHost_ui(ins) = _model_ui(ins, _hostPort).display;
 
 //---------------- Internal: controls ----------------
@@ -1591,7 +1591,7 @@ _model(ins, port, keyUI, gateUI, velUI, articUI, rebowUI, knobs) = environment {
 // stagePosition_test = os.osc(440), os.osc(440) : bw.stagePosition(-39);
 // ```
 //------------------------------------------------------
-declare stagePosition license "MIT";
+declare stagePosition license "AGPL-3.0-only";
 stagePosition(angle) = sp.constantPowerPan(0.5 + angle / 156) : late(1), late(-1)
 with { late(side) = de.fdelay3(256, 2 + max(0, side * _SPACING * sin(angle * ma.PI / 180) / _C * ma.SR)); };   // the far microphone; 2 samples for the interpolation
 
@@ -1619,7 +1619,7 @@ _angle(place) = ba.selectn(4, place, -39, -13.5, 13.5, 39);
 // stageRoom_test = os.impulse, 0, 0, 0 : bw.stageRoom;
 // ```
 //------------------------------------------------------
-declare stageRoom license "MIT";
+declare stageRoom license "AGPL-3.0-only";
 stageRoom = si.bus(4) <: (par(k, 4, reflections(k)) :> *(EARLY), *(EARLY)), common :> _, _
 with {
   // The room, seen from the listener in m: x to the right, y towards the players. The images of a place in the walls give the reflections.
@@ -1676,7 +1676,7 @@ with {
 // quartetStage_test = os.osc(440), os.osc(440), os.osc(220), os.osc(220) : bw.quartetStage(0.5, (1, 4));
 // ```
 //------------------------------------------------------
-declare quartetStage license "MIT";
+declare quartetStage license "AGPL-3.0-only";
 quartetStage(space, seats) = par(p, PLAYERS, player(_nth(seats, p) : int)) :> _, _, (si.bus(4) : room) :> _, _
 with {
   PLAYERS = outputs(seats);
@@ -1717,6 +1717,6 @@ with {
 // quartetStage_ui_test = os.osc(440), os.osc(440), os.osc(220), os.osc(220) : bw.quartetStage_ui(2);
 // ```
 //------------------------------------------------------
-declare quartetStage_ui license "MIT";
+declare quartetStage_ui license "AGPL-3.0-only";
 quartetStage_ui(N) = par(p, N, par(c, 2, *(volume(p)))) : quartetStage(hslider("space[unit:%]", 60, 0, 100, 1) * 0.01, par(p, N, nentry("seat%p", 0, 0, 4, 1)))
 with { volume(p) = 1 + (nentry("volume%p[unit:%]", 100, 0, 150, 1) * 0.01 - 1 : ba.ramp(int(0.05 * ma.SR))); };   // the ramp ends on exactly 0 at 100 %

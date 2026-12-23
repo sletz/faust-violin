@@ -164,7 +164,7 @@ def main():
     errors += [f'{n}: no documentation block' for n in definitions() if n not in documented]
     errors += [f'{n}: documented but not defined' for n in documented if n not in definitions()]
     text = '\n'.join(LINES)
-    errors += [f'{n}: no license' for n in documented if not re.search(r'^declare %s license "MIT";' % n, text, re.M)]
+    errors += [f'{n}: no license AGPL-3.0-only' for n in documented if not re.search(r'^declare %s license "AGPL-3.0-only";' % n, text, re.M)]
     jobs, both_count = [], 0
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(6) as pool:
         for names, t in bl:

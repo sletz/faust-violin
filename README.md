@@ -70,10 +70,12 @@ page, the violin and the viola lie on their side.
   port (`make parity`), against the web engine (`make web-check`) and against
   the engine of the plugin (`make juce-check`).
 
-**License.** The port (everything outside `reference/`) is under the MIT
-license (`LICENSE`). `reference/` is a copy of georgi/violin, which has no
-license file: it stays its author's, and the MIT license does not apply to
-it.
+**License.** GNU Affero General Public License, version 3 (AGPL-3.0-only,
+`LICENSE`), as the original since 23 December 2026: the port is a derivative
+of it. Whoever distributes the plugin, or puts a modified page on line, gives
+its source under the same license; the music played with it is not concerned.
+`NOTICE` says who wrote what. Versions 0.5.0 and 0.6.0 were released with a
+notice of the MIT license, which this one replaces.
 
 ## Requirements
 

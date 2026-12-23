@@ -35,7 +35,7 @@ cat > "$work/index.html" <<'EOF'
 <a href="web/">Cremona in Faust</a>
 EOF
 touch "$work/.nojekyll"
-cp LICENSE "$work/LICENSE"
+cp LICENSE NOTICE "$work/"
 
 cd "$work"
 git add -A

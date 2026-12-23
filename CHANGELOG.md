@@ -1,5 +1,23 @@
 # Changes
 
+## 0.6.1
+
+- **License**: the port is under the GNU Affero General Public License, version 3
+  (AGPL-3.0-only), and no longer the MIT license. It derives from georgi/violin,
+  whose author chose the AGPL-3.0 on 23 December 2026. The notice of the MIT
+  license in 0.5.0 and 0.6.0 is replaced. `NOTICE` says who wrote what, and the
+  page and the plugin name the license beside their version.
+- The instruments, the page and the plugin are otherwise those of 0.6.0.
+
+To know before installing, as for 0.6.0:
+
+- macOS: the plugins are not notarized. Run
+  `xattr -dr com.apple.quarantine "Faust Cremona"` on the unpacked folder, then
+  copy the AU into `~/Library/Audio/Plug-Ins/Components` and the VST3 into
+  `~/Library/Audio/Plug-Ins/VST3`.
+- Windows and Linux: the plugin is built, but nobody has tried it yet. The editor
+  needs the WebView2 runtime on Windows, WebKitGTK on Linux.
+
 ## 0.6.0
 
 - **A volume for each player of a quartet**, from 0 to 150 %: a slider under each
@@ -55,5 +73,5 @@ To know before installing:
   `~/Library/Audio/Plug-Ins/VST3`.
 - Windows and Linux: the plugin is built, but nobody has tried it yet. The editor
   needs the WebView2 runtime on Windows, WebKitGTK on Linux.
-- The port is under the MIT license. The original model and page are the work of the
-  author of georgi/violin, whose repository has no license file.
+- The port was released under the MIT license, and the original, by the author of
+  georgi/violin, had none at the time. This has changed since: see *License* above.
