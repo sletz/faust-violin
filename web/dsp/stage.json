@@ -14,14 +14,14 @@
 		{ "basics.lib/sAndH:author": "Romain Michon" },
 		{ "basics.lib/version": "1.23.10" },
 		{ "bowedstrings.lib/author": "GRAME-CNCM, Stéphane Letz (Faust port and family), after georgi/violin (original model)" },
-		{ "bowedstrings.lib/copyright": "Copyright (c) 2026 Stéphane Letz (GRAME)" },
-		{ "bowedstrings.lib/license": "MIT" },
+		{ "bowedstrings.lib/copyright": "Copyright (c) 2026 Stéphane Letz (GRAME), and the author of georgi/violin for the original model" },
+		{ "bowedstrings.lib/license": "AGPL-3.0-only" },
 		{ "bowedstrings.lib/name": "Faust Bowed Strings Library" },
-		{ "bowedstrings.lib/quartetStage:license": "MIT" },
-		{ "bowedstrings.lib/quartetStage_ui:license": "MIT" },
-		{ "bowedstrings.lib/stagePosition:license": "MIT" },
-		{ "bowedstrings.lib/stageRoom:license": "MIT" },
-		{ "bowedstrings.lib/version": "0.6.0" },
+		{ "bowedstrings.lib/quartetStage:license": "AGPL-3.0-only" },
+		{ "bowedstrings.lib/quartetStage_ui:license": "AGPL-3.0-only" },
+		{ "bowedstrings.lib/stagePosition:license": "AGPL-3.0-only" },
+		{ "bowedstrings.lib/stageRoom:license": "AGPL-3.0-only" },
+		{ "bowedstrings.lib/version": "0.6.1" },
 		{ "compile_options": "-lang wasm -double" },
 		{ "delays.lib/fdelay3:author": "Julius O. Smith III" },
 		{ "delays.lib/fdelayltv:author": "Julius O. Smith III" },
@@ -45,6 +45,7 @@
 		{ "filters.lib/tf1s:copyright": "Copyright (C) 2003-2019 by Julius O. Smith III <jos@ccrma.stanford.edu>" },
 		{ "filters.lib/tf1s:license": "LicenseRef-STK-4.3" },
 		{ "filters.lib/version": "1.13.7" },
+		{ "license": "AGPL-3.0-only" },
 		{ "maths.lib/author": "GRAME" },
 		{ "maths.lib/copyright": "GRAME" },
 		{ "maths.lib/license": "LicenseRef-LGPL-2.1-or-later-with-Faust-exception" },
@@ -63,7 +64,7 @@
 		{ "spats.lib/constantPowerPan:author": "David Braun" },
 		{ "spats.lib/name": "Faust Spatialization Library" },
 		{ "spats.lib/version": "1.3.3" },
-		{ "version": "0.6.0" }
+		{ "version": "0.6.1" }
 	],
 	"ui": [ 
 		{
