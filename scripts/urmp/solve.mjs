@@ -8,11 +8,13 @@ import { performance as clock } from 'node:perf_hooks';
 // cap: the largest force with a bow of ordinary speed; a slower one gets less (slow and heavy, the pitch jumps inside the notes). Without it, 1.2.
 // smooth: how smooth the bow speed is, in frames of 10 ms (the heavy strings of the bass follow every change of it). bow: the rounds that change the
 // bow; the nine that follow only correct the finger of the notes that are out of tune.
+// attack: how much less force the start of a stroke gets (takes.js), so that a low string catches the bow at once; soft: how much slower the bow is there,
+// only once the bow is settled: its rounds would make up for it. Four more rounds then slow the bow of the attacks that still stick out.
 const SETTINGS = {
-  'violin contrapunctus': { bow: 6, cap: .4 }, 'viola contrapunctus': { bow: 6, cap: .4 }, 'cello contrapunctus': { bow: 7 }, 'bass contrapunctus': { bow: 7, cap: .1, smooth: 7 },
+  'violin contrapunctus': { bow: 6, cap: .4 }, 'viola contrapunctus': { bow: 6, cap: .4 }, 'cello contrapunctus': { bow: 7, attack: .2, soft: .3 }, 'bass contrapunctus': { bow: 7, cap: .1, smooth: 7, attack: .15 },
   'violin air': { bow: 7 }, 'violin air-2': { bow: 7 }, 'viola air': { bow: 8, cap: .4 }, 'cello air': { bow: 8, cap: .1 },
 };
-const [work,key]=process.argv.slice(2),{bow,cap:CAP=0,smooth:SM=3}=SETTINGS[key],rounds=bow+9,[id,pid]=key.split(' '),file=key.replace(' ','-'),I=INSTRUMENTS[id],{Violin}=I.model,SR=48000;
+const [work,key]=process.argv.slice(2),{bow,cap:CAP=0,smooth:SM=3,attack,soft}=SETTINGS[key],calm=soft?bow+4:bow,rounds=calm+(soft?7:9),[id,pid]=key.split(' '),file=key.replace(' ','-'),I=INSTRUMENTS[id],{Violin}=I.model,SR=48000;
 const V=JSON.parse(readFileSync(`${work}/targets.json`))[key],P=I.performance.PIECES.find(p=>p.id===pid),n=V.frames,KN=[50,55,11,5.6,20,85,25,30,0,75,100];
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),gauss=(x,w)=>{const y=new Float64Array(x.length);for(let k=0;k<x.length;k++){let a=0,b=0;for(let j=-3*w|0;j<=3*w;j++){const m=k+j;if(m<0||m>=x.length||!Number.isFinite(x[m]))continue;const g=Math.exp(-.5*(j/w)**2);a+=g*x[m];b+=g}y[k]=b?a/b:0}return y};
 const win=id==='bass'?2880:1920;
@@ -47,10 +49,13 @@ function tune(y,settled,round){let total=0,off=0;const before=corr.map((c,i)=>[.
  if(settled&&wrong<3&&firm>=.7&&Math.abs(late)<20)return;
  if(firm<.7&&settled){corr[i][0]=clamp(corr[i][0]+4*Math.sin(7*round+i),-30,30);ease[i]+=.2;return} // a rough note: a lighter bow, and another place for the finger
  if(!Number.isFinite(m))return;corr[i][0]=clamp(corr[i][0]-(settled?.6:.8)*(m-1),-30,30);if(Number.isFinite(a))corr[i][1]=clamp(corr[i][1]-(settled?.4:.7)*(a-m),-6,24)});
- if(settled){console.log(`round ${round}: ${off} notes out of tune, ${total.toFixed(0)}`);if(total<low){low=total;best=before}}}
-const take=()=>encode({frames:n,notes:V.notes.map((q,i)=>({on:q.on,end:q.end,rest:q.rest,centre:corr[i][0],start:corr[i][1]})),drift:centre,vibrato:vib,speed:x,force:d.map((v,k)=>note[k]<0?v:Math.max(-1.2,v-ease[note[k]]))});
+ if(settled){console.log(`round ${round}: ${off} notes out of tune, ${total.toFixed(0)}`);if(round>=calm&&total<low){low=total;best=before}}}
+const take=r=>encode({frames:n,attack,soft:r>=bow?soft:0,notes:V.notes.map((q,i)=>({on:q.on,end:q.end,rest:q.rest,centre:corr[i][0],start:corr[i][1]})),drift:centre,vibrato:vib,speed:x,force:d.map((v,k)=>note[k]<0?v:Math.max(-1.2,v-ease[note[k]]))});
+// an attack more than 2 dB louder or brighter than what follows gets a slower and lighter bow, over its first 200 ms
+function soften(){V.notes.forEach(q=>{const a=Math.round(q.on*100);if(q.slur||q.end-q.on<.42||a+36>f.A.length)return;const over=z=>Math.max(...z.slice(a,a+15))-z.slice(a+20,a+35).reduce((s,v)=>s+v,0)/15,l=clamp(over(f.A)-2,0,8),b=clamp(over(f.B)-2,0,8);
+ for(let u=-2;u<20&&a+u<n;u++){const w=Math.min(1,2-u/10),k=a+u;if(k<0)continue;x[k]=Math.max(-1.9,x[k]-w*(.5*l+.15*b)/8.686);d[k]=Math.max(-1.2,d[k]-.012*w*b)}})}
 const report=(r)=>{let a=0,b=0,c=0,A=[],B=[];for(let k=20;k<M-20;k++)if(Number.isFinite(tL[k])&&tL[k]>level-14){const u=f.A[k]-tL[k],v=f.B[k]-bl(V.notes[note[k]].midi)-tB[k];a+=u*u;b+=v*v;c++;A.push([tL[k],f.A[k]])}const m0=A.reduce((s,q)=>s+q[0],0)/c,m1=A.reduce((s,q)=>s+q[1],0)/c;let s=0,s0=0,s1=0;for(const[p,q]of A){s+=(p-m0)*(q-m1);s0+=(p-m0)**2;s1+=(q-m1)**2}console.log(key.padEnd(20),r,'level error',Math.sqrt(a/c).toFixed(2),'dB, correlation',(s/Math.sqrt(s0*s1)).toFixed(3),'| brightness error',Math.sqrt(b/c).toFixed(2),'dB',((clock.now()-T0)/1000|0)+' s')};
-for(let r=0;r<=rounds;r++){if(r===rounds)best.forEach(([c,s,e],i)=>{corr[i]=[c,s];ease[i]=e});const now=I.performance.perform({...P,replay:take()});y=render(now.events,now.track,sec);f=features(y);report(r);if(r===rounds)break;
- if(r>=3)tune(y,r>=bow,r);if(r>=bow)continue;const e=new Float64Array(n).fill(NaN),g=new Float64Array(n).fill(NaN);for(let k=0;k<Math.min(M,f.A.length);k++)if(Number.isFinite(tL[k])){e[k]=clamp(tL[k]-f.A[k],-8,8);g[k]=clamp(tB[k]-(f.B[k]-bl(V.notes[note[k]].midi)),-6,6)}
+for(let r=0;r<=rounds;r++){if(r===rounds)best.forEach(([c,s,e],i)=>{corr[i]=[c,s];ease[i]=e});const now=I.performance.perform({...P,replay:take(r)});y=render(now.events,now.track,sec);f=features(y);report(r);if(r===rounds)break;
+ if(r>=3)tune(y,r>=bow,r);if(r>=bow){if(r<calm)soften();continue}const e=new Float64Array(n).fill(NaN),g=new Float64Array(n).fill(NaN);for(let k=0;k<Math.min(M,f.A.length);k++)if(Number.isFinite(tL[k])){e[k]=clamp(tL[k]-f.A[k],-8,8);g[k]=clamp(tB[k]-(f.B[k]-bl(V.notes[note[k]].midi)),-6,6)}
  const es=gauss(e,r<4?Math.max(5,SM):SM),gs=gauss(g,12);for(let k=0;k<n;k++){x[k]=clamp(x[k]+.6*es[k]/8.686,-1.9,0.9);d[k]=clamp(d[k]*.95+.2*gs[k],-1.2,CAP?clamp(CAP+.9*x[k],-.4,1.2):1.2)}}
-writeFileSync(`${work}/take-${file}.json`,JSON.stringify(take()));
+writeFileSync(`${work}/take-${file}.json`,JSON.stringify(take(rounds)));

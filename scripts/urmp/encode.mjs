@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), '..', 'page'), RANGE = new Function(`return ${/const TAKE_RANGE = (\{.*\});/.exec(readFileSync(join(PAGE, 'takes.js'), 'utf8'))[1]}`)();
 export const VOICES = ['violin contrapunctus', 'viola contrapunctus', 'cello contrapunctus', 'bass contrapunctus', 'violin air', 'violin air-2', 'viola air', 'cello air'];
-export function encode({ frames: n, notes, speed, force, drift, vibrato }) {
+export function encode({ frames: n, notes, speed, force, drift, vibrato, attack, soft }) {
   const bytes = [];
   // count values, one every step frames, of the part of a curve that has len frames; after its end the curve goes on straight
   const put = (name, x, a, len, count, step) => {
@@ -21,7 +21,7 @@ export function encode({ frames: n, notes, speed, force, drift, vibrato }) {
     put('drift', drift, a, len, Math.floor((len - 1) / 12) + 2, 12); if (len > 9) put('vibrato', vibrato, a + 9, len - 9, Math.floor((len - 10) / 3) + 2, 3);
     const word = [on - before, Math.round(4 * q.centre), Math.round(4 * q.start), ...q.rest ? [end - on] : []].join(','); before = on; return word;
   }).join(' ');
-  return { frames: n, times, data: Buffer.from(bytes).toString('base64') };
+  return { frames: n, ...attack && { attack }, ...soft && { soft }, times, data: Buffer.from(bytes).toString('base64') };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const text = `{\n${VOICES.map(v => `${JSON.stringify(v)}: ${readFileSync(join(process.argv[2], `take-${v.replace(' ', '-')}.json`), 'utf8')}`).join(',\n')}\n}\n`;

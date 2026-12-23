@@ -270,12 +270,15 @@ The notes are those of the scores above, the recordings give their times and
 the curves. `scripts/urmp` finds the speed and the force of the bow in a closed
 loop: it plays a voice with the original's model, compares the loudness with
 the recording's, corrects the bow and starts again. The loudness then follows
-the recording with a correlation of 0.80 to 0.93, for an error of 1.3 to 2.3
+the recording with a correlation of 0.80 to 0.93, for an error of 1.3 to 2.9
 dB. The intonation of the players (11 to 13 cents, standard deviation) is not
 kept: every note is centred on its pitch, by measuring what the model plays and
 moving the finger. The held notes are 0.5 to 1.3 cents off (root mean square),
-none by more than 6 cents; the lowest attacks of the cello and of the bass in
-Contrapunctus I still start 15 to 25 cents low. With the *Human player* off
+none by more than 6 cents. In Contrapunctus I the cello and the bass start their
+strokes with a lighter bow, because a heavy string took up to 250 ms to catch it,
+and the cello with a slower one too, for a softer attack, at the cost of some of
+its dynamics; 9 of the 100 long notes of the bass still take 120 ms or more to
+find their pitch. With the *Human player* off
 these two pieces keep their time and lose their dynamics, as *Jupiter* does.
 `make takes URMP=<folder>` starts again from the recordings, which are not in
 this repository (`scripts/page/takes.json` is the result,
@@ -326,8 +329,8 @@ none: a choice of the page and of the plugin, the default of the Faust
 programs stays 0, and so does the setting of the checks. It is the hall of the
 original, one for each player. The concert view, which hides the knobs, has a
 slider for it beside *Show controls*. With 12 % and the room at 50 %, the
-peaks of the ten quartets are between 0.57 and 0.73 of full scale, and up to
-0.88 with the room at 100 %.
+peaks of the ten quartets are between 0.57 and 0.73 of full scale, 0.88 for
+Contrapunctus I, and up to 0.88 with the room at 100 %.
 
 ## Web page
 
