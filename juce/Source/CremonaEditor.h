@@ -15,13 +15,21 @@ public:
     void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff130d0a)); }
     void evaluate (const juce::String& script, std::function<void (juce::String)> done);   // for tools/Snapshot
     bool isReady() const { return ready; }
+    void onLink (std::function<void (const juce::String&)> f) { browser.openLink = std::move (f); }   // the same: in place of the user's browser
 
 private:
     struct Browser : juce::WebBrowserComponent
     {
         using WebBrowserComponent::WebBrowserComponent;
-        bool pageAboutToLoad (const juce::String& url) override { return url.startsWith (getResourceProviderRoot()); }
-        void newWindowAttemptingToLoad (const juce::String& url) override { juce::URL (url).launchInDefaultBrowser(); }
+        // A link of the page goes to the user's browser. macOS asks here first, even for a new window, and stops there when the answer is no
+        bool pageAboutToLoad (const juce::String& url) override
+        {
+            if (url.startsWith (getResourceProviderRoot())) return true;
+            if (url.startsWith ("https://")) openLink (url);
+            return false;
+        }
+        void newWindowAttemptingToLoad (const juce::String& url) override { openLink (url); }
+        std::function<void (const juce::String&)> openLink = [] (const juce::String& url) { juce::URL (url).launchInDefaultBrowser(); };
     };
     juce::WebBrowserComponent::Options options();
     void message (const juce::var&);

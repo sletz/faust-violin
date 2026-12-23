@@ -244,6 +244,13 @@ int main (int argc, char** argv)
         for (int i = 0; i < 5; ++i) { click (*e, "#play"); loop (200); }
         const auto pressed = ask (*e, "String(pressed)").getIntValue();
         check (pressed >= 5, "a click of the mouse on the word of the button Play, 5 times: " + juce::String (pressed) + " received");
+        {
+            juce::StringArray links; e->onLink ([&links] (const juce::String& url) { links.add (url); });
+            click (*e, "h1 a"); loop (300);
+            check (links.size() == 1 && links[0] == "https://github.com/sletz/faust-violin", "the link GitHub opens once, in the user's browser: " + juce::String (links.size()) + " " + links.joinIntoString (" "));
+            check (ask (*e, "String(has3D)") == "true", "the page of the plugin stays");
+            e->onLink ([] (const juce::String&) {});
+        }
         ask (*e, "$('#play').click(); 1"); loop (6000);
         check (peak > .02f, "Play sounds in the plugin, peak " + juce::String (peak.load(), 3));
         std::cout << "      page: " << ask (*e, "document.visibilityState + ', ' + polls + ' reads of live.bin in 6 s, ' + typed + ' keys or clicks of a user ignored'") << std::endl;
