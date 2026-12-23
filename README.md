@@ -241,19 +241,45 @@ reach the four, and *Export WAV* writes their sum.
 
 All at the pitch written. The second violin is another instance of the violin;
 it has no tab. The tempos, the levels of the dynamics and the slowing down at
-the end are of this page, and so are the slurs of the Bach pieces; those of
-the others are the scores'. Mutes are not modelled. The four keep one tempo:
-the timing of the recorded player, which each voice would take its own way, is
-left out, its dynamics and its vibrato stay. They are in tune together too:
-alone, a note is a few cents off at random and keeps a part of the intonation
-of the recorded note, as in the original, while in a quartet it is centred on
-its pitch, with the recorded vibrato around it (`PERFORMANCE` in
-`scripts/family.mjs`). The vibrato comes in between 0.1 and 0.3 s, as the
-recorded ones start downwards. In the Air, the first thirds of the first
-violin's notes, which were up to 19 cents low, are within 7 cents, and the
-notes of the four voices are 1.4 to 1.8 cents off (root mean square). The page
-and the plugin run four models at once, about a quarter of a core in the
-plugin at 48 kHz.
+the end are of this page, and so are the slurs of the Bach pieces; those of the
+others are the scores'. Mutes are not modelled. The four keep one tempo (two
+pieces have gestures of their own, below): the timing of the recorded player,
+which each voice would take its own way, is left out, its dynamics and its
+vibrato stay. They are in tune together too: alone, a note is a few cents off
+at random and keeps a part of the intonation of the recorded note, as in the
+original, while in a quartet it is centred on its pitch, with the recorded
+vibrato around it (`PERFORMANCE` in `scripts/family.mjs`). The vibrato comes in
+between 0.1 and 0.3 s, as the recorded ones start downwards. The page and the
+plugin run four models at once, about a quarter of a core in the plugin at 48
+kHz.
+
+*Two quartets with measured gestures.* The Air and Contrapunctus I do not
+borrow the gestures of the violinist of *Jupiter*: each of their eight voices
+has its own, as *Jupiter* does. They come from recordings of the
+[URMP data set](https://labsites.rochester.edu/air/projects/URMP.html) (B. Li,
+X. Liu, K. Dinesh, Z. Duan, G. Sharma, University of Rochester; CC0,
+[doi:10.5061/dryad.ng3r749](https://doi.org/10.5061/dryad.ng3r749)). The page
+contains the gestures and no recorded sound.
+
+| | Time and dynamics | Vibrato |
+| --- | --- | --- |
+| Contrapunctus I | the string quartet of no. 32, which plays it in the same key: the common beat, half of the distance of each player to it (35 ms at most), the loudness and the brightness of each | the same players, note by note (the cello plays the part of our bass) |
+| Air | the trumpet and the trombone of no. 07, for the first violin and the cello; the two inner voices take the mean of the two | notes of the violinists, violists and cellists of nos. 19, 32 and 38, chosen by their length |
+
+The notes are those of the scores above, the recordings give their times and
+the curves. `scripts/urmp` finds the speed and the force of the bow in a closed
+loop: it plays a voice with the original's model, compares the loudness with
+the recording's, corrects the bow and starts again. The loudness then follows
+the recording with a correlation of 0.80 to 0.93, for an error of 1.3 to 2.3
+dB. The intonation of the players (11 to 13 cents, standard deviation) is not
+kept: every note is centred on its pitch, by measuring what the model plays and
+moving the finger. The held notes are 0.5 to 1.3 cents off (root mean square),
+none by more than 6 cents; the lowest attacks of the cello and of the bass in
+Contrapunctus I still start 15 to 25 cents low. With the *Human player* off
+these two pieces keep their time and lose their dynamics, as *Jupiter* does.
+`make takes URMP=<folder>` starts again from the recordings, which are not in
+this repository (`scripts/page/takes.json` is the result,
+`scripts/page/takes.js` reads it).
 
 *The stage.* `dsp/stage.dsp` gives each player its place in the stereo image,
 from left to right in the usual order: first violin, second violin, viola,
@@ -300,8 +326,8 @@ none: a choice of the page and of the plugin, the default of the Faust
 programs stays 0, and so does the setting of the checks. It is the hall of the
 original, one for each player. The concert view, which hides the knobs, has a
 slider for it beside *Show controls*. With 12 % and the room at 50 %, the
-peaks of the ten quartets are between 0.57 and 0.70 of full scale, and up to
-0.86 with the room at 100 %.
+peaks of the ten quartets are between 0.57 and 0.73 of full scale, and up to
+0.88 with the room at 100 %.
 
 ## Web page
 

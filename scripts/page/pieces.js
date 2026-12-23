@@ -362,9 +362,9 @@ const ALLEGRO = {
     !0.8 b2+f#3:9.62 !0.78 b2+f3:9.98 | a2+e3:21.04 | !0.74 g2+d3:22.48 | !0.6 f2+c3:11.78 !0.64 eb2+bb2:12.14 | !0.58 f2+c3:12.5 !0.62 eb2+bb2:12.86 | !0.56
     f2+c3:19.965 r:6.835 | r:3.451 !0.54 g2:3.474* !0.52 d3:3.496* a3:3.519* r:14.3 | r:7.285 !0.5 f2+c3:7.375* r:7.465 !0.48 f2+c3:11.555*` };
 const QUARTETS = [
-  { id: 'contrapunctus', title: 'Contrapunctus I', by: 'J. S. Bach', note: 'The Art of Fugue, by violin, viola, cello and bass. The tabs go from player to player.', bpm: 116, phrase: 64, vib: .7, parts: FUGUE },
+  { id: 'contrapunctus', title: 'Contrapunctus I', by: 'J. S. Bach', note: 'The Art of Fugue, by violin, viola, cello and bass. Bow and fingers follow a real quartet, measured note by note.', bpm: 116, phrase: 64, vib: .7, parts: FUGUE },
   { id: 'contrapunctus9', title: 'Contrapunctus IX', by: 'J. S. Bach', note: 'The Art of Fugue, a running theme around the one of the first, by violin, viola, cello and bass.', bpm: 184, phrase: 64, vib: .6, parts: FUGUE9 },
-  { id: 'air', title: 'Air', by: 'J. S. Bach', note: 'Orchestral Suite No. 3, by two violins, viola and cello.', bpm: 32, phrase: 32, vib: .85, parts: AIR },
+  { id: 'air', title: 'Air', by: 'J. S. Bach', note: 'Orchestral Suite No. 3, by two violins, viola and cello. Its phrasing is that of two real players, its vibratos those of string players.', bpm: 32, phrase: 32, vib: .85, parts: AIR },
   { id: 'maiden', title: 'Death and the Maiden', by: 'F. Schubert', note: 'Quartet D. 810, the theme of the Andante, for two violins, viola and cello.', bpm: 92, phrase: 64, vib: .6, parts: MAIDEN },
   { id: 'romanze', title: 'Romanze', by: 'J. Brahms', note: 'Quartet Op. 51 No. 1, the opening and the close, for two violins, viola and cello.', bpm: 52, phrase: 48, vib: .9, parts: ROMANZE },
   { id: 'cavatina', title: 'Cavatina', by: 'L. van Beethoven', note: 'Quartet Op. 130, the opening and the close, for two violins, viola and cello.', bpm: 46, phrase: 48, vib: .8, parts: CAVATINA },
@@ -376,7 +376,8 @@ const QUARTETS = [
 // The voices of an instrument. The second violin has no tab: its voices are in the violin's pieces, for the page to play and the
 // checks to cover, in a group that the list does not show.
 const voices4 = id => QUARTETS.flatMap(({ parts, ...p }) => [id, ...id === 'violin' ? ['second'] : []].filter(v => parts[v]).map(v => ({ ensemble: true, start: .8, lead: .3, release: .5, ...p,
-  score: parts[v], ...v === 'second' ? { id: `${p.id}-2`, group: 'Second violin' } : { group: 'Quartet' } })));
+  score: parts[v], ...v === 'second' ? { id: `${p.id}-2`, group: 'Second violin' } : { group: 'Quartet' } })))
+  .map(p => TAKES[`${id} ${p.id}`] ? { ...p, replay: `${id} ${p.id}` } : p); // measured gestures (takes.js)
 const FAMILY_PIECES = {
   violin: [...PIECES, ...voices4('violin')],
   viola: [{ ...PRELUDE, shift: 12, note: `${PRELUDE.note} Here an octave higher, as violists play it.` },

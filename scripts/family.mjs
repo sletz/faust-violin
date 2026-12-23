@@ -112,7 +112,7 @@ export function familyModel(source, id) {
 const PERFORMANCE = [
   ['const midiOf = s => {', 'let shift = 0; // of the piece being performed, in semitones\nconst midiOf = s => {'],
   ["(m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };", "(m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + shift; };"],
-  ['function perform(piece) {\n', 'function perform(piece) {\n  shift = piece.shift ?? 0;\n'],
+  ['function perform(piece) {\n', 'function perform(piece) {\n  shift = piece.shift ?? 0; if (piece.replay) return replay(piece);\n'],
   ['notes[i].midi + player.centre[j]', 'notes[i].midi + shift + player.centre[j]'],
   ['EV.NOTE, q.midi, q.slur,', 'EV.NOTE, q.midi + shift, q.slur,'],
   ['Math.abs(d.midi - q.midi)', 'Math.abs(d.midi + OPEN[0] - 55 - q.midi)'],
@@ -130,7 +130,7 @@ const PERFORMANCE = [
   ['clamp(player.centre[j] - .7 * d.tune, -.22, .16)', '(q.ensemble ? clamp(.5 * (player.centre[j] - middle), -.1, .1) + .02 : clamp(player.centre[j] - .7 * d.tune, -.22, .16))'],
 ];
 export function familyPerformance(script) {
-  const pieces = readFileSync(join(ROOT, 'scripts', 'page', 'pieces.js'), 'utf8');
+  const page = f => readFileSync(join(ROOT, 'scripts', 'page', f), 'utf8'), pieces = `const TAKES = ${page('takes.json').trim()};\n${page('takes.js')}${page('pieces.js')}`;
   for (const [from, to] of [...PERFORMANCE, ['const pieceById = ', `${pieces}const pieceById = `]]) {
     if (script.split(from).length !== 2) throw new Error(`reference/index.html: "${from}" expected once`);
     script = script.replace(from, () => to);

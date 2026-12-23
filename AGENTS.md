@@ -20,6 +20,7 @@ validation and its known differences with the original.
 make check        # compile dsp/ with faust-rs (double and single), the 10 knobs vs the page, tables and presets up to date
 make parity       # dsp/ (faustprobe, double) vs the original model in Node, 66 cases per instrument within -60 dB
 make check-robust # faustcheck 0.4 or later (python3 -m pip install faustcheck): extremes, jumps, reinit, long, sr, precision
+make takes URMP=DIR  # rewrite scripts/page/takes.json, the gestures of two quartets, from the URMP recordings
 make tables       # rewrite dsp/*_tables.lib from reference/index.html
 make presets      # rewrite presets/presets.json from reference/index.html
 make web          # web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html (from reference/index.html)
@@ -141,6 +142,14 @@ with `-ffp-contract=off`. The notes of the host in
    its own, the room, draws those of the players; each needs the telemetry of
    its engine (`tel` of the player in the page, the number that ends each
    frame of `live.bin` in the plugin).
+13. **The measured quartets.** The Air and Contrapunctus I play
+   `scripts/page/takes.json`, which only `make takes URMP=<folder>` writes
+   (`scripts/urmp/`, about 3 min; the recordings are not in the repository,
+   never commit them). The notes stay those of the score in `pieces.js`:
+   changing one of these scores asks for new takes. The friction amplifies
+   the smallest change, so the takes are tuned as the page decodes them:
+   after a change of `scripts/page/takes.js`, of the model's constants or of
+   the encoding, make them again and measure the notes in cents.
 
 ## Git
 

@@ -9,7 +9,7 @@ PORT ?= 8090
 # dsp/<name>.dsp, dsp/<name>_web.dsp, dsp/<name>.lib and dsp/<name>_tables.lib (scripts/family.mjs)
 INSTRUMENTS = violin viola cello bass
 
-.PHONY: help check parity tables presets web web-check stage-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
+.PHONY: help check parity tables presets takes web web-check stage-check web-serve pages juce-export juce juce-run juce-check juce-snapshot cpp check-extremes check-jumps check-reinit check-long check-sr check-precision check-robust clean
 
 help:
 	@printf '%s\n' \
@@ -26,6 +26,7 @@ help:
 	  '  make check-precision -single against -double, 44.1 to 192 kHz: non-finite, level gap' \
 	  '  make tables       Rewrite dsp/*_tables.lib (body modes, evenness of each instrument) from reference/index.html' \
 	  '  make presets      Rewrite presets/presets.json (the playing styles) from reference/index.html' \
+	  '  make takes URMP=DIR  Rewrite scripts/page/takes.json (the measured gestures of two quartets) from the URMP recordings, 3 min on 8 cores' \
 	  '  make web          Build the web page: web/dsp/*.wasm (dsp/*_web.dsp) and web/index.html' \
 	  '  make web-check    The web engine (WASM) vs the original model in Node: live play and every piece, 32 to 66 cases per instrument' \
 	  '  make stage-check  The places of the players of a quartet (dsp/stage.dsp): levels, delays, solo unchanged; part of web-check' \
@@ -62,6 +63,18 @@ tables:
 
 presets:
 	"$(NODE)" scripts/gen_presets.mjs
+
+# The gestures of the Air and of Contrapunctus I, solved from recordings that are not in the repository (scripts/urmp/targets.py says which)
+takes:
+	test -d "$(URMP)" || { echo 'make takes URMP=<folder with 07_*, 19_*, 32_* and 38_* of the URMP data set>'; exit 1; }
+	mkdir -p test-results/urmp
+	"$(NODE)" scripts/urmp/scores.mjs test-results/urmp
+	$(PYTHON) scripts/urmp/targets.py "$(URMP)" test-results/urmp
+	$(MAKE) -j8 $(foreach v,violin.contrapunctus viola.contrapunctus cello.contrapunctus bass.contrapunctus violin.air violin.air-2 viola.air cello.air,take-$(v))
+	"$(NODE)" scripts/urmp/encode.mjs test-results/urmp
+
+take-%:
+	"$(NODE)" scripts/urmp/solve.mjs test-results/urmp "$(subst ., ,$*)"
 
 # The web page: the original page, with the Faust port in its AudioWorklet.
 web: $(INSTRUMENTS:%=web/dsp/%.wasm) web/dsp/stage.wasm
