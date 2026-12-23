@@ -619,7 +619,8 @@ which nobody has tried yet.
 and Intel, Windows and Linux for x86-64, at each push that changes the plugin or by hand from the
 [Actions](https://github.com/sletz/faust-violin/actions/workflows/plugins.yml)
 tab: the archive is at the bottom of the page of a run, for those signed in to
-GitHub. The workflow pins the versions of faust-rs, of the Faust libraries and
+GitHub. The versions are in the [releases](https://github.com/sletz/faust-violin/releases),
+for everybody. The workflow pins the versions of faust-rs, of the Faust libraries and
 of the Faust headers. On macOS the plugins are signed *ad hoc*, not notarized: the system
 blocks a downloaded copy until
 `xattr -dr com.apple.quarantine "Faust Cremona"` is run on the unpacked folder.

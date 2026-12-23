@@ -160,9 +160,16 @@ faust-rs, of the Faust libraries and headers: raise them when the port needs a n
    an internal one starts with `_`; the core has no user interface, its `_ui`
    variant has it. Say *faust-rs only* in the block of a function that uses `ondemand`:
    the others must compile with `faust` too. After a change of the library, `make lib-doc`,
-   and raise its `declare version`. A change that should not move the sound is
+   and see *Versions* below. A change that should not move the sound is
    checked on the C++ of `dsp/*.dsp` before and after, which must be the same
    but for the metadata.
+
+## Versions
+
+One version for the library, the instruments and the plugin (`scripts/version.py`,
+part of `make check`; the page shows it on its title). For a release, when the user asks: a section in
+`CHANGELOG.md`, `python3 scripts/version.py X.Y.Z`, `make web`, the checks, the commit, then the
+tag `X.Y.Z` pushed: `plugins.yml` publishes the release.
 
 ## Git
 

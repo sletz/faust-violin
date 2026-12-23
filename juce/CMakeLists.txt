@@ -4,7 +4,7 @@
 # engine is Source/CremonaEngine.h, the plugin Source/CremonaProcessor.cpp, the
 # editor, a web view that shows the page, Source/CremonaEditor.cpp.
 cmake_minimum_required(VERSION 3.22)
-project(Cremona VERSION 1.0.0 LANGUAGES C CXX)
+project(Cremona VERSION 0.5.0 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJCXX)
 endif()
@@ -69,7 +69,10 @@ endif()
 
 target_link_libraries(Cremona
     PRIVATE CremonaPage juce::juce_audio_utils juce::juce_gui_extra
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+    PUBLIC juce::juce_recommended_config_flags)
+if(NOT MSVC)    # MSVC would generate the code of the instruments once per format, 13 minutes each
+    target_link_libraries(Cremona PUBLIC juce::juce_recommended_lto_flags)
+endif()
 
 # make juce-snapshot (macOS): notes, controllers, state and WAV of the plugin,
 # then its editor in a window, driven through its page. Not in the default build.

@@ -47,6 +47,7 @@ help:
 	  '  and a faust-rs faustprobe of December 2026 or later (FAUSTCHECK_ARGS="--faustprobe PATH")'
 
 check:
+	$(PYTHON) scripts/version.py
 	for i in $(INSTRUMENTS); do \
 	  "$(FAUSTRS)" dsp/$$i.dsp -o /dev/null && "$(FAUSTRS)" -single dsp/$$i.dsp -o /dev/null && \
 	  "$(FAUSTRS)" dsp/$${i}_web.dsp -o /dev/null && \

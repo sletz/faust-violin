@@ -3,11 +3,15 @@
 # standalone application for Windows and Linux (x86-64). The C++ of the
 # instruments is not in the repository: the first job builds faust-rs from its
 # sources and writes it (make juce-export), the others compile the same C++.
+#
+# A tag that is the version of the project (scripts/version.py), as 0.5.0, also
+# publishes a release with the archives and the notes of CHANGELOG.md.
 name: Plugins
 
 on:
   push:
     branches: [main]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]   # paths does not apply to tags
     paths: [".github/workflows/plugins.yml", "dsp/**", "juce/**", "web/index.html", "scripts/gen_juce.mjs", "Makefile"]
   pull_request:
     paths: [".github/workflows/plugins.yml", "dsp/**", "juce/**", "web/index.html", "scripts/gen_juce.mjs", "Makefile"]
@@ -18,7 +22,7 @@ permissions:
 
 concurrency:
   group: plugins-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
   # The versions the port is developed with: raise them together with a run of the checks of AGENTS.md
@@ -34,6 +38,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check the version
+        run: |
+          version=$(python3 scripts/version.py)
+          echo "version $version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$version" = "$GITHUB_REF_NAME"; fi
 
       - name: Check out the Faust standard libraries
         uses: actions/checkout@v7
@@ -176,3 +186,39 @@ jobs:
           path: ${{ matrix.archive }}
           archive: false   # already an archive: uploaded as it is
           if-no-files-found: error
+
+  # On a branch, everything but the last step: a release has nothing left to discover
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Faust-Cremona-*
+          path: downloads
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Name the archives after the version
+        run: |
+          version=$(python3 scripts/version.py)
+          python3 scripts/version.py --notes > notes.md
+          mkdir archives
+          for system in macOS.zip Windows.zip Linux.tar.gz; do
+            mv "downloads/Faust-Cremona-$system" "archives/Faust-Cremona-$version-$system"
+          done
+          unzip -tq archives/*-macOS.zip && unzip -tq archives/*-Windows.zip && tar -tzf archives/*-Linux.tar.gz > /dev/null
+          (cd archives && sha256sum *)
+          cat notes.md
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" archives/* --verify-tag --title "Faust Cremona $GITHUB_REF_NAME" --notes-file notes.md

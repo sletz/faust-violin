@@ -16,6 +16,7 @@ import { FAMILY, familyPerformance } from './family.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'web', 'index.html');
+const VERSION = readFileSync(join(ROOT, 'dsp', 'bowedstrings.lib'), 'utf8').match(/^declare version "([^"]+)"/m)[1];   // scripts/version.py
 let html = readFileSync(join(ROOT, 'reference', 'index.html'), 'utf8');
 const patch = (from, to, times = 1) => {
   const n = typeof from === 'string' ? html.split(from).length - 1 : (html.match(new RegExp(from.source, 'g')) || []).length;
@@ -27,7 +28,7 @@ patch('<meta charset="utf-8">\n', `<meta charset="utf-8">
      with the Faust port of its model (dsp/violin_web.dsp, compiled to WebAssembly) in its AudioWorklet. -->
 `);
 patch('<title>Cremona, a physically modelled violin</title>', '<title>Cremona in Faust, a physically modelled violin</title>');
-patch('<h1>Cremona</h1>', '<h1 title="The models run in Faust: dsp/bowedstrings.lib, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 \'Avenir Next\',\'Segoe UI\',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a></h1>\n  <div class="seg" id="instruments" role="group" aria-label="Instrument"></div>');
+patch('<h1>Cremona</h1>', '<h1 title="Version ' + VERSION + '. The models run in Faust: dsp/bowedstrings.lib, compiled to WebAssembly">Cremona <span style="font-size:.5em;color:var(--mute)">in Faust</span> <a href="https://github.com/sletz/faust-violin" target="_blank" rel="noopener" title="The source of the port, on GitHub" style="font:600 13px/1 \'Avenir Next\',\'Segoe UI\',system-ui,sans-serif;color:var(--rosin);margin-left:8px">GitHub</a></h1>\n  <div class="seg" id="instruments" role="group" aria-label="Instrument"></div>');
 patch(/<script type="text\/plain" id="worklet">[\s\S]*?<\/script>\n/,
   '<!-- The AudioWorklet is web/cremona-processor.js: the Faust engine in place of the model above, which the page still reads for its constants. -->\n');
 patch(`const moduleURL = URL.createObjectURL(new Blob([$('#dsp').textContent, $('#worklet').textContent], { type: 'text/javascript' }));

@@ -1,6 +1,7 @@
 // The cello of dsp/cello.dsp: the constants of dsp/violin.lib, for a cello.
 // scripts/family.mjs reads them too, for the JavaScript model of the parity
 // tests, and has its body: after a change, run make tables.
+declare version "0.5.0";
 OPENS = (36, 43, 50, 57);      // C2 G2 D3 A3
 LOW = 36; HIGH = 81; KEY = 50;
 SIZE = 4096;                   // a period of C2 is 2900 steps
