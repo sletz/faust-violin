@@ -108,7 +108,7 @@ not in the C++ `faust` compiler: the functions that need it say *faust-rs only*.
 
 #### Usage
 
-```
+```faust
 bw = library("bowedstrings.lib");
 process = bw.violin_ui;
 ```
@@ -150,12 +150,12 @@ How often the player acts, in samples: the control logic runs once every
 
 #### Usage
 
-```
+```faust
 controlPeriod : _
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 controlPeriod_test = bw.controlPeriod;
 ```
@@ -169,12 +169,12 @@ How many steps the strings run per sample: the integer that brings them nearest 
 
 #### Usage
 
-```
+```faust
 oversampling : _
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 oversampling_test = bw.oversampling;
 ```
@@ -190,14 +190,14 @@ them (0.1). At a slip speed `s` the coefficient is
 
 #### Usage
 
-```
+```faust
 staticFriction : _
 dynamicFriction : _
 stribeckSpeed : _
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 staticFriction_test = bw.staticFriction;
 dynamicFriction_test = bw.dynamicFriction;
@@ -213,13 +213,13 @@ moves sideways (0.3), and how much faster the torsional waves run than the trans
 
 #### Usage
 
-```
+```faust
 torsionalAdmittance : _
 torsionalSpeed : _
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 torsionalAdmittance_test = bw.torsionalAdmittance;
 torsionalSpeed_test = bw.torsionalSpeed;
@@ -247,7 +247,7 @@ measurements of real instruments.
 
 #### Usage
 
-```
+```faust
 violin.LOW : _
 viola.LOW : _
 cello.LOW : _
@@ -278,14 +278,14 @@ The fields of an instrument are constants, known at compile time:
 Another instrument is one of these with some fields replaced, here a cello strung G2 D3 A3 E4,
 an octave below the violin (`LOW` does not move: `evenTable` starts there):
 
-```
+```faust
 bw = library("bowedstrings.lib");
 tenor = library("cello.lib")[OPENS = (43, 50, 57, 64);];
 process = bw.bowedInstrument_ui(tenor);
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 violin_test = bw.violin.LOW;
 viola_test = bw.viola.LOW;
@@ -310,7 +310,7 @@ Compiles with faust and faust-rs.
 
 #### Usage
 
-```
+```faust
 bowFriction(force, sticks, dv) : _,_
 ```
 
@@ -325,7 +325,7 @@ waves that leave the bow on both sides (`torsionalAdmittance` times it to the to
 ones), and 1 when the string sticks now, else 0.
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 bowFriction_test = loop ~ (!, _)
@@ -348,7 +348,7 @@ Compiles with faust and faust-rs.
 
 #### Usage
 
-```
+```faust
 bowForce(pressure, beta, speed) : _
 ```
 
@@ -361,7 +361,7 @@ Where:
 The output is a force relative to the wave impedance of the string, for `bowFriction` and `bowedString`.
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 bowForce_test = bw.bowForce(0.5, 0.11, 0.2);
 ```
@@ -384,7 +384,7 @@ back to the audio rate. *faust-rs only*.
 
 #### Usage
 
-```
+```faust
 bowedString(ins, STRING, damping, freq, beta, speed, force) : _
 ```
 
@@ -404,13 +404,13 @@ The output is the wave that arrives at the bridge.
 
 A cello string through the body of a cello:
 
-```
+```faust
 bw = library("bowedstrings.lib");
 process = bw.bowedString(bw.cello, 3, 0.3, 220, 0.11, 0.3, bw.bowForce(0.5, 0.11, 0.3)) : bw.body(bw.cello, 0.85) : _,_,!;
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 bowedString_test = bw.bowedString(bw.violin, 2, 0.3, 440, 0.11, 0.3, bw.bowForce(0.5, 0.11, 0.3));
 ```
@@ -431,7 +431,7 @@ Compiles with faust and faust-rs.
 
 #### Usage
 
-```
+```faust
 body(ins, resonance, x) : _,_,_
 ```
 
@@ -449,13 +449,13 @@ with `!` to use the body as an effect).
 
 The body of a double bass on any signal:
 
-```
+```faust
 bw = library("bowedstrings.lib");
 process = bw.body(bw.bass, 0.85) : _,_,!;
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 body_test = bw.body(bw.violin, 0.85, os.impulse);
@@ -474,7 +474,7 @@ Compiles with faust and faust-rs.
 
 #### Usage
 
-```
+```faust
 evenness(ins, note) : _
 ```
 
@@ -484,7 +484,7 @@ Where:
 * `note`: the pitch, a MIDI note with its fraction, from `ins.LOW` to 46 semitones above
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 evenness_test = bw.evenness(bw.violin, 62.5);
 ```
@@ -501,12 +501,12 @@ Compiles with faust and faust-rs.
 
 #### Usage
 
-```
+```faust
 _,_ : hall : _,_
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 hall_test = os.impulse <: bw.hall;
@@ -523,12 +523,12 @@ Compiles with faust and faust-rs.
 
 #### Usage
 
-```
+```faust
 _ : softLimit : _
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 softLimit_test = bw.softLimit(2 * os.osc(440));
@@ -550,7 +550,7 @@ string when the hand can reach it. *faust-rs only*.
 
 #### Usage
 
-```
+```faust
 bowedInstrument(ins, key, gate, velocity, articulation, bowChange, pressure, bowSpeed, position, vibratoRate, vibratoDepth, resonance, noise, damping, reverb, volume) : _,_
 ```
 
@@ -574,7 +574,7 @@ Where:
 * `volume`: 0 to 1 (0.75)
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 ba = library("basics.lib");
 bowedInstrument_test = bw.bowedInstrument(bw.cello, 50, ba.time > 100, 1, 0, 0, 0.5, 0.55, 0.11, 5.6, 20, 0.85, 0.25, 0.3, 0.1, 0.75);
@@ -590,7 +590,7 @@ ranges and defaults. *faust-rs only*.
 
 #### Usage
 
-```
+```faust
 bowedInstrument_ui(ins) : _,_
 ```
 
@@ -599,7 +599,7 @@ Where:
 * `ins`: the instrument, `violin`, `viola`, `cello`, `bass` or another (known at compile time)
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 bowedInstrument_ui_test = bw.bowedInstrument_ui(bw.viola);
 ```
@@ -613,7 +613,7 @@ The four instruments, ready to play: `bowedInstrument_ui` of `violin`, `viola`, 
 
 #### Usage
 
-```
+```faust
 violin_ui : _,_
 viola_ui : _,_
 cello_ui : _,_
@@ -621,7 +621,7 @@ bass_ui : _,_
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 violin_ui_test = bw.violin_ui;
 viola_ui_test = bw.viola_ui;
@@ -641,7 +641,7 @@ this library, are two such hosts. *faust-rs only*.
 
 #### Usage
 
-```
+```faust
 bowedInstrumentHost_ui(ins) : si.bus(122)
 ```
 
@@ -685,7 +685,7 @@ The outputs, in order from 0:
   vibrato and the vibrato (cents), on the string that leads
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 bowedInstrumentHost_ui_test = bw.bowedInstrumentHost_ui(bw.violin);
 ```
@@ -698,7 +698,7 @@ and faust-rs.
 The places, from left to right, for two microphones 17 cm apart, which hear the players of
 one side sooner:
 
-```
+```text
              2       3              13.5 degrees to each side
          1               4          39 degrees
                 L R
@@ -714,7 +714,7 @@ level (`sp.constantPowerPan`: 7.7 dB at 39 degrees, 2.4 dB at 13.5) and a differ
 
 #### Usage
 
-```
+```faust
 _,_ : stagePosition(angle) : _,_
 ```
 
@@ -723,7 +723,7 @@ Where:
 * `angle`: the angle in degrees, negative to the left, -78 to 78
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 stagePosition_test = os.osc(440), os.osc(440) : bw.stagePosition(-39);
@@ -739,14 +739,14 @@ all (`re.zita_rev1_stereo`, 1.5 s). It gives the room only, without the direct s
 
 #### Usage
 
-```
+```faust
 si.bus(4) : stageRoom : _,_
 ```
 
 The inputs are what is played at each of the four places, from left to right.
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 stageRoom_test = os.impulse, 0, 0, 0 : bw.stageRoom;
@@ -762,7 +762,7 @@ loses it, moves in 50 ms.
 
 #### Usage
 
-```
+```faust
 si.bus(4) : quartetStage(space, seats) : _,_
 ```
 
@@ -777,13 +777,13 @@ Where:
 
 A violin and a cello, facing each other:
 
-```
+```faust
 bw = library("bowedstrings.lib");
 process = vgroup("violin", bw.violin_ui), vgroup("cello", bw.cello_ui) : bw.quartetStage(0.5, (1, 4));
 ```
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 quartetStage_test = os.osc(440), os.osc(440), os.osc(220), os.osc(220) : bw.quartetStage(0.5, (1, 4));
@@ -800,7 +800,7 @@ for each 100 %.
 
 #### Usage
 
-```
+```faust
 si.bus(4) : quartetStage_ui(N) : _,_
 ```
 
@@ -809,7 +809,7 @@ Where:
 * `N`: number of players (known at compile time); the function has 2N inputs, two per player
 
 #### Test
-```
+```faust
 bw = library("bowedstrings.lib");
 os = library("oscillators.lib");
 quartetStage_ui_test = os.osc(440), os.osc(440), os.osc(220), os.osc(220) : bw.quartetStage_ui(2);

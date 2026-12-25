@@ -1562,7 +1562,7 @@ _model(ins, port, keyUI, gateUI, velUI, articUI, rebowUI, knobs) = environment {
 // The places, from left to right, for two microphones 17 cm apart, which hear the players of
 // one side sooner:
 //
-// ```
+// ```text
 //              2       3              13.5 degrees to each side
 //          1               4          39 degrees
 //                 L R
