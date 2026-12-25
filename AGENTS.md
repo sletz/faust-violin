@@ -11,8 +11,9 @@ its model, the `<script type="text/plain" id="dsp">` element of
 `reference/index.html`, is the reference the port is checked against, sample
 for sample.
 
-This file is the operational summary. `README.md` describes the port, its
-validation and its known differences with the original.
+This file is the operational summary. `README.md` presents the port, with its
+known differences with the original; `docs/port.md` explains the code,
+`docs/pieces.md` the scores and the quartets, `docs/checks.md` the validation.
 
 ## Commands
 
@@ -76,7 +77,7 @@ faust-rs, of the Faust libraries and headers: raise them when the port needs a n
 3. **A change of `dsp/` runs `make check`, `make parity`,
    `make check-robust`, `make web-check` and `make juce-check`** before it is committed (a
    change of `web/` runs `make web-check`); report the counts in the
-   commit message and update the README when they move. A deliberate
+   commit message and update `docs/checks.md` and the README when they move. A deliberate
    departure from the original goes into the README's *Known differences*
    table, with what the original does and what the port does.
 4. **Tolerances are not loosened to pass.** The −60 dB bound of
